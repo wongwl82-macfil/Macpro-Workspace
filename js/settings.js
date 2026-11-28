@@ -17,6 +17,7 @@ function renderSettings(){
     {id:'documents',label:'Document settings'},
     {id:'branding', label:'Branding'},
     {id:'automation',label:'⚙ Automation'},
+    {id:'autosave',label:'📁 Auto-save to folder'},
   ];
   return `<div class="settings-layout">
     <div>
@@ -313,6 +314,7 @@ function renderSettingsPanel(){
     </div>
     <div style="display:flex;justify-content:flex-end"><button class="btn btn-navy" onclick="saveSetting('branding')">Save &amp; apply</button></div>`;
   if(S_TAB==='automation') return renderAutomationSettings();
+  if(S_TAB==='autosave') return renderFolderSettings();
 }
 
 /* ── SETTINGS → AUTOMATION (read by the daily-jobs function every morning at 08:00 SGT) ── */
@@ -561,3 +563,28 @@ function toggleDark(){
   if(btn) btn.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:15px;height:15px;flex-shrink:0">${DARK?'<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>':'<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>'}</svg> ${DARK?'Light mode':'Dark mode'}`;
 }
 
+
+// Settings → Auto-save to folder (code in services.js). This choice belongs to this computer only.
+function renderFolderSettings(){
+  const intro=`<p style="font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.6">Every time a document is saved, its PDF is saved into a folder on this computer, sorted by type and month — for example
+    <span class="mono">Invoices / 2026-11 / MS-IV-2611-0001 - Client name.pdf</span>. Saving a document again replaces its file, so the folder always has the latest version.
+    Tip: choose a folder inside OneDrive or Google Drive and the copies are backed up and shared too. This setting is for this computer only.</p>`;
+  if(!FOLDER_OK) return `<div class="panel"><h4>Auto-save PDFs to a folder</h4>${intro}
+    <div style="font-size:13px;color:var(--danger)">This needs Google Chrome or Microsoft Edge on a Windows or Mac computer. It isn't available in this browser or on phones.</div></div>`;
+  const f=FOLDER_STATE;
+  return `<div class="panel"><h4>Auto-save PDFs to a folder</h4>${intro}
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <span style="font-size:13px">Folder: <strong>${f.name?'📁 '+esc(f.name):'not chosen'}</strong></span>
+      <button class="btn btn-gold" onclick="chooseFolder()">${f.name?'Change folder…':'Choose folder…'}</button>
+      ${f.name?'<button class="btn" onclick="forgetFolder()">Disconnect</button>':''}
+    </div>
+    ${f.name?`
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:12px;cursor:pointer">
+      <input type="checkbox" ${f.on?'checked':''} onchange="setFolderOn(this.checked)"/> Save a PDF automatically whenever a document is saved</label>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <button class="btn" onclick="saveAllToFolder()">Save all existing documents</button>
+      <span id="folder-progress" style="font-size:12px;color:var(--muted)">Adds a PDF for every document that isn't in the folder yet.</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);margin-top:12px">The browser may ask once to allow access to the folder — choose <strong>Allow on every visit</strong> so it doesn't ask again.</div>`:''}
+  </div>`;
+}

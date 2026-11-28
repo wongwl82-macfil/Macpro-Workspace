@@ -74,7 +74,9 @@ async function loadHtml2Pdf(){
     s.integrity='sha512-GsLlZN/3F2ErC5ifS5QtgpiJtWd43JWSuIgh7mbzZ8zBps+dvLusV+eNQATqgA/HdeKFVgA5v3S/cIrLF7QnIg=='; s.crossOrigin='anonymous';   // refuse a tampered copy
     s.onload=res; s.onerror=()=>rej(new Error('Could not load the PDF tool — check your internet connection')); document.head.appendChild(s); });
 }
-async function docPdfBase64(bodyHtml,filename){
+async function docPdfBase64(bodyHtml,filename){ return (await docPdf(bodyHtml,filename,'datauristring')).split(',')[1]; }
+// as: 'datauristring' (email) or 'blob' (saving to a folder)
+async function docPdf(bodyHtml,filename,as){
   await loadHtml2Pdf();
   const host=document.createElement('div');
   host.style.cssText='position:fixed;left:-10000px;top:0;width:780px;background:#fff;color:#111';
@@ -89,8 +91,8 @@ async function docPdfBase64(bodyHtml,filename){
   try{
     const uri=await html2pdf().set({margin:[8,8,8,8],filename,image:{type:'jpeg',quality:0.95},
       html2canvas:{scale:2,backgroundColor:'#ffffff'},jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-      pagebreak:{mode:['css','legacy']}}).from(host.querySelector('.pdf-root')).outputPdf('datauristring');
-    return uri.split(',')[1];
+      pagebreak:{mode:['css','legacy']}}).from(host.querySelector('.pdf-root')).outputPdf(as);
+    return uri;
   } finally { host.remove(); }
 }
 
@@ -145,3 +147,107 @@ async function sendDocEmail(){
   }catch(e){ st.textContent='⚠ '+e.message; btn.disabled=false; }
 }
 
+
+/* ═══════════════════════════════════════════════
+   AUTO-SAVE PDFs TO A FOLDER  (Chrome / Edge on a computer)
+   The folder is chosen once per computer. Its handle lives in IndexedDB, since localStorage can't hold it.
+   Each time a document is saved its PDF is written to <folder>/<Type>/<YYYY-MM>/<No> - <Party>.pdf,
+   replacing the earlier copy, so the folder always holds the latest version.
+═══════════════════════════════════════════════ */
+const FOLDER_OK=typeof window.showDirectoryPicker==='function';
+const FOLDER_DIRS={quotation:'Quotations','client-po':'Sales Orders',do:'Delivery Orders',invoice:'Invoices',po:'Purchase Orders',
+  'sup-invoice':'Purchase Invoices','sup-do':'Goods Received','credit-note':'Credit Notes','debit-note':'Debit Notes'};
+let _folder=null, _folderChain=Promise.resolve();
+const FOLDER_STATE={name:'',on:false,last:''};
+
+function idbKV(mode,fn){
+  return new Promise((res,rej)=>{
+    const open=indexedDB.open('mp_local',1);
+    open.onupgradeneeded=()=>open.result.createObjectStore('kv');
+    open.onerror=()=>rej(open.error);
+    open.onsuccess=()=>{ const tx=open.result.transaction('kv',mode), req=fn(tx.objectStore('kv'));
+      tx.oncomplete=()=>{ open.result.close(); res(req.result); }; tx.onerror=()=>rej(tx.error); };
+  });
+}
+async function loadFolder(){
+  if(!FOLDER_OK) return;
+  try{ _folder=await idbKV('readonly',st=>st.get('docFolder'))||null; }catch(e){ _folder=null; }
+  FOLDER_STATE.name=_folder?_folder.name:'';
+  let on=true; try{ on=localStorage.getItem('mp_folder_on')!=='0'; }catch(e){}
+  FOLDER_STATE.on=!!_folder&&on;
+  if(PAGE==='settings'&&S_TAB==='autosave'&&!DOC_TYPE&&!MODAL) render();
+}
+async function chooseFolder(){
+  if(!FOLDER_OK) return toast('Saving to a folder needs Chrome or Edge on a computer',false);
+  let h; try{ h=await window.showDirectoryPicker({id:'macpro-docs',mode:'readwrite'}); }catch(e){ return; }  // cancelled
+  _folder=h;
+  try{ await idbKV('readwrite',st=>st.put(h,'docFolder')); }catch(e){ console.warn('chooseFolder',e); }
+  try{ localStorage.setItem('mp_folder_on','1'); }catch(e){}
+  Object.assign(FOLDER_STATE,{name:h.name,on:true,last:''});
+  toast(`Documents will be saved to “${h.name}”`); render();
+}
+async function forgetFolder(){
+  _folder=null; Object.assign(FOLDER_STATE,{name:'',on:false,last:''});
+  try{ await idbKV('readwrite',st=>st.delete('docFolder')); }catch(e){}
+  render();
+}
+function setFolderOn(on){
+  FOLDER_STATE.on=!!on&&!!_folder;
+  try{ localStorage.setItem('mp_folder_on',on?'1':'0'); }catch(e){}
+  render();
+}
+// ask=true only from a click: the browser shows its "allow this folder" prompt only then
+async function folderReady(ask){
+  if(!_folder||!FOLDER_STATE.on) return false;
+  try{
+    if(await _folder.queryPermission({mode:'readwrite'})==='granted') return true;
+    return ask && await _folder.requestPermission({mode:'readwrite'})==='granted';
+  }catch(e){ return false; }
+}
+const safeFileName=v=>String(v||'').replace(/[\/:*?"<>|\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'').slice(0,90);
+function docFileParts(type,rec){
+  const toSupplier=['po','sup-invoice','sup-do'].includes(type)||rec.partyType==='supplier';
+  const party=toSupplier?sName(rec.supplierId):cName(rec.clientId);
+  const month=/^\d{4}-\d{2}/.test(rec.date||'')?rec.date.slice(0,7):today().slice(0,7);
+  return [FOLDER_DIRS[type], month, safeFileName(rec.id+(party&&party!=='—'?' - '+party:''))+'.pdf'];
+}
+// 'saved', or 'exists' when skipExisting and the file is already there
+async function writeDocFile(type,id,skipExisting){
+  const rec=(DB[DOC_COLL[type]]||[]).find(x=>x.id===id); if(!rec) throw new Error(id+' not found');
+  const parts=docFileParts(type,rec), fname=parts[2];
+  let dir=_folder;
+  for(const p of parts.slice(0,2)) dir=await dir.getDirectoryHandle(p,{create:true});
+  if(skipExisting){ try{ await dir.getFileHandle(fname); return 'exists'; }catch(e){} }
+  const blob=await docPdf(docPreviewHtml(type,id),fname,'blob');
+  const out=await (await dir.getFileHandle(fname,{create:true})).createWritable();
+  await out.write(blob); await out.close();
+  FOLDER_STATE.last=parts.join(' / ');
+  return 'saved';
+}
+// After a save: write that document's PDF in the background (one at a time)
+function autoSaveDoc(type,id){
+  if(!FOLDER_STATE.on||!FOLDER_DIRS[type]) return;
+  _folderChain=_folderChain.then(async()=>{
+    if(!await folderReady(false)){ toast('PDF not saved to folder — open Settings → Auto-save to folder and allow access',false); return; }
+    try{ await writeDocFile(type,id,false); toast('PDF saved: '+FOLDER_STATE.last); }
+    catch(e){ console.warn('autoSaveDoc',e); toast('Could not save the PDF to the folder: '+(e.message||e),false); }
+  });
+  return _folderChain;
+}
+// Settings button: PDFs for every document not yet in the folder
+async function saveAllToFolder(){
+  if(!await folderReady(true)) return toast('Folder access was not allowed',false);
+  const jobs=[]; for(const type of Object.keys(FOLDER_DIRS)) for(const r of DB[DOC_COLL[type]]||[]) jobs.push([type,r.id]);
+  const show=t=>{ const el=document.getElementById('folder-progress'); if(el) el.textContent=t; };
+  _folderChain=_folderChain.then(async()=>{
+    let saved=0,there=0,failed=0;
+    for(let i=0;i<jobs.length;i++){
+      show(`Working… ${i+1} of ${jobs.length}`);
+      try{ (await writeDocFile(jobs[i][0],jobs[i][1],true))==='saved'?saved++:there++; }
+      catch(e){ failed++; console.warn('saveAllToFolder',jobs[i],e); }
+    }
+    show(`Done — ${saved} saved, ${there} already in the folder${failed?`, ${failed} failed`:''}.`);
+    toast(`${saved} PDF${saved===1?'':'s'} saved to the folder`,!failed);
+  });
+  return _folderChain;
+}

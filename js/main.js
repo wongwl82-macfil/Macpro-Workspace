@@ -8,3 +8,4 @@
 ═══════════════════════════════════════════════ */
 pills(); sbName(); checkMonthRollover(); nav('dash');
 checkSession(); // handles auth + cloud load
+loadFolder();   // auto-save folder chosen on this computer, if any

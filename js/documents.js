@@ -116,7 +116,9 @@ function fromINVtoDO(invId){
 /* ═══════════════════════════════════════════════
    DOC FORM
 ═══════════════════════════════════════════════ */
-function openDocForm(type,id){
+function openDocForm(type,id){ loadDocForm(type,id); render(); }
+// Fills DOC_TYPE / EDIT_ID / FORM / LINE_ITEMS for a document without drawing anything
+function loadDocForm(type,id){
   DOC_TYPE=type; EDIT_ID=id; DOC_TAB='edit'; PROD_PICKER_IDX=-1;
   const isNew=id==='new';
   const map={quotation:DB.quotations,invoice:DB.invoices,do:DB.dos,po:DB.pos,'client-po':DB.clientPOs,'sup-invoice':DB.supInvoices,'sup-do':DB.supDOs,'credit-note':DB.creditNotes,'debit-note':DB.debitNotes};
@@ -163,7 +165,12 @@ function openDocForm(type,id){
       docGstRate:rec.docGstRate !== undefined ? rec.docGstRate : undefined,
     };
   }
-  render();
+}
+// The finished document (what Preview shows) for a saved record, built off-screen; the form being edited is left untouched
+function docPreviewHtml(type,id){
+  const keep=[DOC_TYPE,EDIT_ID,DOC_TAB,FORM,LINE_ITEMS,PROD_PICKER_IDX];
+  try{ loadDocForm(type,id); DOC_TAB='preview'; const box=document.createElement('div'); box.innerHTML=renderDocForm(); return box.querySelector('#print-area')?.innerHTML||''; }
+  finally{ [DOC_TYPE,EDIT_ID,DOC_TAB,FORM,LINE_ITEMS,PROD_PICKER_IDX]=keep; }
 }
 
 function fromCPO(cpoId){
@@ -636,7 +643,14 @@ function confirmNoDuplicate(){
   return !dup||confirm(`${dup.id} already exists for ${why}.\n\nSave this new document anyway?`);
 }
 // opts.issue: save and issue (locks invoices / credit notes / debit notes)
-function saveDoc(opts){ return withSaving(()=>saveDocInner(opts)); }
+let LAST_SAVED=null;  // {type,id} of the document the last save wrote
+async function saveDoc(opts){
+  LAST_SAVED=null;
+  await folderReady(true);   // asks for folder access now, while the Save click still counts as a click
+  await withSaving(()=>saveDocInner(opts));
+  if(LAST_SAVED) autoSaveDoc(LAST_SAVED.type,LAST_SAVED.id);
+}
+function noteSaved(rec){ LAST_SAVED={type:DOC_TYPE,id:rec.id}; }
 // Editing rebuilds a record from the form; keep fields the form doesn't show
 // (email log, reminders sent, links, payment details) so an edit never wipes them
 function keepMeta(rec,existing){
@@ -690,6 +704,7 @@ function voidDoc(type,id){
   touch(rec,'voided — '+reason.trim());
   if(type==='invoice') unlinkSources(rec);
   saveDB(); toast(`${id} voided`); render();
+  autoSaveDoc(type,id);
 }
 // Correct an issued invoice: start a credit note (copy of its lines, to trim) or a debit note
 function fromINVtoNote(invId,type){
@@ -765,7 +780,7 @@ async function saveDocInner(opts){
     touch(rec,isNew?(issuing?'created and issued':'created as draft'):(issuing?'issued':'edited'),isNew);
     if(isNew) DB[key].push(rec);
     else { const idx=DB[key].findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB[key][idx]=rec; }
-    saveDB(); pills(); DOC_TYPE=null; toast(`${isCN?'Credit':'Debit'} note ${issuing?'issued':'saved as draft'}`); render(); return;
+    noteSaved(rec); saveDB(); pills(); DOC_TYPE=null; toast(`${isCN?'Credit':'Debit'} note ${issuing?'issued':'saved as draft'}`); render(); return;
   }
 
   // ── SUPPLIER DO (no line items, special fields) ──
@@ -787,7 +802,7 @@ async function saveDocInner(opts){
     touch(rec,isNew?'created':'edited',isNew);
     if(isNew) DB.supDOs.push(rec);
     else { const idx=DB.supDOs.findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB.supDOs[idx]=rec; }
-    saveDB(); pills(); DOC_TYPE=null; toast('Goods received saved'); render(); return;
+    noteSaved(rec); saveDB(); pills(); DOC_TYPE=null; toast('Goods received saved'); render(); return;
   }
 
   // ── SUPPLIER INVOICE ──
@@ -816,7 +831,7 @@ async function saveDocInner(opts){
     touch(rec,isNew?'created':'edited',isNew);
     if(isNew) DB.supInvoices.push(rec);
     else { const idx=DB.supInvoices.findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB.supInvoices[idx]=rec; }
-    saveDB(); pills(); DOC_TYPE=null; toast('Purchase invoice saved'); render(); return;
+    noteSaved(rec); saveDB(); pills(); DOC_TYPE=null; toast('Purchase invoice saved'); render(); return;
   }
 
   // ── STANDARD SALES / PO DOCUMENTS ──
@@ -903,7 +918,7 @@ async function saveDocInner(opts){
   else { const idx=DB[key].findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB[key][idx]=rec; }
   if(isNew) linkSources(rec);
   const msg=issuing?`${docId} issued`:LOCK_TYPES[DOC_TYPE]&&rec.status==='draft'?'Draft saved':'Document saved';
-  saveDB(); DOC_TYPE=null; toast(msg); render();
+  noteSaved(rec); saveDB(); DOC_TYPE=null; toast(msg); render();
 }
 
 /* ═══════════════════════════════════════════════

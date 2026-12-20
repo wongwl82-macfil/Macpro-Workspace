@@ -1740,16 +1740,16 @@ function renderDocForm(){
       </div>
     </div>
     <div class="frow c3">
-      <div class="fgrp"><label>Date</label><input type="date" id="f-date" value="${FORM.date||today()}" oninput="FORM.date=this.value"/></div>
+      <div class="fgrp"><label>Date</label><input type="date" id="f-date" value="${FORM.date||today()}" oninput="FORM.date=this.value;syncValid()"/></div>
       <div class="fgrp"><label>Their ref / PO no.</label><input id="f-ref" value="${FORM.ref||''}" oninput="FORM.ref=this.value"/></div>
       <div class="fgrp"><label>Currency</label>
-        <select id="f-cur" onchange="FORM.currency=this.value;(DOC_TAB==='preview'||DOC_TYPE==='invoice')?render():recalc()">
+        <select id="f-cur" onchange="FORM.currency=this.value;FORM.bankId='';(DOC_TAB==='preview'||DOC_TYPE==='invoice'||DOC_TYPE==='quotation')?render():recalc()">
           ${['SGD','MYR','USD','EUR','GBP','AUD','JPY','CNY'].map(c=>`<option ${cur===c?'selected':''}>${c}</option>`).join('')}
         </select>
       </div>
     </div>
     <div class="frow c2">
-      <div class="fgrp"><label>Payment terms</label><input id="f-terms" value="${FORM.terms||'30 days'}" oninput="FORM.terms=this.value"/></div>
+      <div class="fgrp"><label>Payment terms</label>${termField('f-terms',FORM.terms||'30 days',PAY_TERMS,'terms')}</div>
       <div class="fgrp"><label>${DOC_TYPE==='invoice'?'Due date':'Valid until'}</label>
         <input type="date" id="f-valid" value="${DOC_TYPE==='invoice'?FORM.due:FORM.valid}" oninput="DOC_TYPE==='invoice'?FORM.due=this.value:FORM.valid=this.value"/>
       </div>
@@ -1767,12 +1767,13 @@ function renderDocForm(){
       </div>
     </div>
     <div class="frow c2">
-      <div class="fgrp"><label>Validity text (for footer)</label><input id="f-validtext" value="${FORM.validityText||'30 Days'}" oninput="FORM.validityText=this.value" placeholder="e.g. 30 Days"/></div>
-      <div class="fgrp"><label>Delivery term</label><input id="f-delterm" value="${FORM.deliveryTerm||'Ex-Singapore'}" oninput="FORM.deliveryTerm=this.value" placeholder="e.g. Ex-Singapore"/></div>
+      <div class="fgrp"><label>Validity</label>${termField('f-validtext',FORM.validityText||'30 Days',VALID_TERMS,'validityText')}</div>
+      <div class="fgrp"><label>Delivery term</label>${termField('f-delterm',FORM.deliveryTerm||'Ex-Singapore',DEL_TERMS,'deliveryTerm')}</div>
     </div>
     <div class="frow">
       <div class="fgrp"><label>Delivery remarks</label><input id="f-delivery" value="${FORM.delivery||''}" oninput="FORM.delivery=this.value" placeholder="e.g. Ex-stock, approx. 2–3 working weeks to Singapore"/></div>
-    </div>`:''}
+    </div>
+    <div class="frow c2">${bankSelectHtml()}</div>`:''}
     ${(DOC_TYPE==='invoice'||DOC_TYPE==='do')?`
     <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:12px">
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Address &amp; reference details</div>
@@ -1813,7 +1814,7 @@ function renderDocForm(){
             <option value="">Auto (match invoice currency)</option>
             ${CO.banks.map(b=>`<option value="${b.id}" ${FORM.bankId===b.id?'selected':''}>${b.bank} — ${b.accNo}${b.currency?` (${b.currency})`:''}</option>`).join('')}
           </select>
-          ${(()=>{const pb=pickBank(FORM.currency||CO.currency);return pb?`<div style="font-size:11px;color:var(--muted);margin-top:4px">${FORM.bankId?'Selected':'Auto-selected'}: ${pb.bank} — ${pb.accNo} (${pb.currency||CO.currency})</div>`:'<div style="font-size:11px;color:var(--danger)">No bank account set up — add one in Settings</div>';})()}
+          ${(()=>{const pb=pickBank(FORM.currency||CO.currency);return pb?`<div style="font-size:11px;color:var(--muted);margin-top:4px">${FORM.bankId?'Selected':'Auto-selected by currency'}: ${pb.bank} — ${pb.accNo} (${pb.currency||CO.currency})</div>`:'<div style="font-size:11px;color:var(--danger)">No bank account set up — add one in Settings</div>';})()}
         </div>`:''}
       </div>
     </div>`:''}
@@ -2283,6 +2284,19 @@ function renderPreview(label,cur,sub,gst,tot,party){
           <tr><td style="color:#555;padding:3px 0;vertical-align:top;text-align:right;white-space:nowrap">Validity :</td><td style="padding:3px 0;padding-left:8px">${FORM.validityText||'30 Days'}</td></tr>
         </table>
       </div>
+
+      <!-- BANK DETAILS -->
+      ${(()=>{const bank=pickBank(cur); return bank?`<div style="padding:4px 24px 10px;font-size:12px">
+        <div style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.6px;margin:6px 0 4px">Payment bank details</div>
+        <table style="border-collapse:collapse;font-size:12px">
+          <tr><td style="color:#555;padding:2px 0;width:120px;white-space:nowrap;text-align:right">Account Name :</td><td style="font-weight:600;padding:2px 0;padding-left:8px">${bank.accName}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Account No :</td><td style="padding:2px 0;padding-left:8px">${bank.accNo}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Currency :</td><td style="padding:2px 0;padding-left:8px">${bank.currency||CO.currency}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Bank Name :</td><td style="padding:2px 0;padding-left:8px">${bank.bank}</td></tr>
+          ${bank.branch?`<tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Address :</td><td style="padding:2px 0;padding-left:8px">${bank.branch}</td></tr>`:''}
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Swift Code :</td><td style="padding:2px 0;padding-left:8px">${bank.swift}</td></tr>
+        </table>
+      </div>`:''})()}
 
       <!-- ⑥ SIGN-OFF -->
       <div style="padding:10px 24px 8px;font-size:12px">
@@ -3897,12 +3911,46 @@ function saveBank(idx,id){
   saveCO(); toast('Bank account saved');
 }
 function removeBank(id){ CO.banks=CO.banks.filter(x=>x.id!==id); saveCO(); toast('Removed'); render(); }
+
+const PAY_TERMS=['Cash on delivery','7 days','14 days','30 days','45 days','60 days','90 days','50% deposit, balance before delivery','100% advance payment'];
+const VALID_TERMS=['7 Days','14 Days','30 Days','45 Days','60 Days','90 Days','6 Months'];
+const DEL_TERMS=['Ex-Singapore','Ex-Works','Ex-Stock','Ex-Malaysia','FOB Singapore','CIF Singapore','DAP Singapore','DDP Singapore','Delivered to site'];
+function termField(id,val,presets,key){
+  val=val||''; const custom=val&&!presets.includes(val);
+  return `<select id="${id}-sel" onchange="termPick('${id}',this.value,'${key}')">${presets.map(p=>`<option value="${p}" ${p===val?'selected':''}>${p}</option>`).join('')}<option value="__custom__" ${custom?'selected':''}>Other (type your own)…</option></select>
+  <input id="${id}" value="${val.replace(/"/g,'&quot;')}" oninput="FORM.${key}=this.value;if('${key}'==='validityText')syncValid()" placeholder="Type here" style="margin-top:6px;${custom?'':'display:none'}"/>`;
+}
+function syncValid(){
+  if(DOC_TYPE!=='quotation') return;
+  const m=String(FORM.validityText||'').match(/(\d+)\s*(day|week|month)/i); if(!m) return;
+  const n=+m[1], u=m[2].toLowerCase();
+  const d=new Date((FORM.date||today())+'T00:00:00'); if(isNaN(d)) return;
+  if(u==='month') d.setMonth(d.getMonth()+n); else d.setDate(d.getDate()+(u==='week'?7*n:n));
+  const iso=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  FORM.valid=iso; const el=document.getElementById('f-valid'); if(el) el.value=iso;
+}
+function termPick(id,v,key){
+  const inp=document.getElementById(id); if(!inp) return;
+  if(v==='__custom__'){ inp.style.display=''; inp.focus(); }
+  else{ inp.style.display='none'; inp.value=v; FORM[key]=v; if(key==='validityText') syncValid(); if(DOC_TAB==='preview') render(); }
+}
+function bankSelectHtml(){
+  const pb=pickBank(FORM.currency||CO.currency);
+  return `<div class="fgrp"><label>Bank account (for payment)</label>
+    <select id="f-bankid" onchange="FORM.bankId=this.value;render()">
+      ${CO.banks.map(b=>`<option value="${b.id}" ${(pb&&pb.id===b.id)?'selected':''}>${b.bank} — ${b.accNo}${b.currency?` (${b.currency})`:''}</option>`).join('')}
+    </select>
+    ${pb?`<div style="font-size:11px;color:var(--muted);margin-top:4px">${FORM.bankId?'Selected':'Auto-selected'}: ${pb.bank} — ${pb.accNo} (${pb.currency||CO.currency})</div>`:'<div style="font-size:11px;color:var(--danger);margin-top:4px">No bank account set up. Add one in Settings → Banking.</div>'}
+  </div>`;
+}
 function pickBank(currency){
   if(!CO.banks||!CO.banks.length) return null;
   if(FORM.bankId){ const chosen=CO.banks.find(x=>x.id===FORM.bankId); if(chosen) return chosen; }
-  const exact=CO.banks.find(x=>(x.currency||CO.currency)===currency);
-  if(exact) return exact;
-  const base=CO.banks.find(x=>(x.currency||CO.currency)===(CO.currency||'SGD'));
+  const cur=x=>(x.currency||CO.currency||'SGD');
+  // USD documents use the USD account; every other currency (SGD, EUR, MYR ...) uses the SGD account
+  if(currency==='USD'){ const u=CO.banks.find(x=>cur(x)==='USD'); if(u) return u; }
+  const sgd=CO.banks.find(x=>cur(x)==='SGD'); if(sgd) return sgd;
+  const base=CO.banks.find(x=>cur(x)===(CO.currency||'SGD'));
   return base||CO.banks[0];
 }
 

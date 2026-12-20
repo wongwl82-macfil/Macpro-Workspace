@@ -419,8 +419,8 @@ let PROD_PICKER_IDX = -1; // which line is showing product picker
    Fill in your credentials from:
    Supabase Dashboard → Settings → API
 ═══════════════════════════════════════════════ */
-const SUPABASE_URL = 'https://ienfiessqrjldyqebyhr.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImllbmZpZXNzcXJqbGR5cWVieWhyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI3MDY4MTgsImV4cCI6MjEwODI4MjgxOH0.cE8bHwMAI9O-ruQAahRC5A71i3jTUwkYa5HE2nNFHU8';
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
 let _sb = null;
 function getSB(){
@@ -586,8 +586,8 @@ async function checkSession(){
 function defaultCo() {
   return {
     name:'Macpro Solutions (SEA) Pte Ltd', shortName:'Macpro Solutions (SEA)',
-    addr:'10 Anson Road, #20-15 International Plaza\nSingapore 079903',
-    tel:'+65 6123 4567', fax:'+65 6123 4568',
+    addr:'101 Upper Cross Street, #07-10, Singapore 058357',
+    tel:'+65 8838 6949', fax:'',
     email:'sales@macprosea.com', website:'www.macprosea.com',
     uen:'201912345G', gst:'201912345G',
     gstOn:true, gstRate:9,
@@ -623,7 +623,38 @@ function defaultCo() {
     },
   };
 }
+/* ═══════════════════════════════════════════════
+   LETTERHEAD (logo + company details)
+═══════════════════════════════════════════════ */
+const LOGO_DEFAULT='data:image/png;base64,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';
+function letterheadLeft(h){
+  h=h||78;
+  return `<div style="display:flex;align-items:center;gap:16px">${CO.logo?`<img src="${CO.logo}" alt="" style="height:${h}px;width:auto;display:block"/>`:''}<div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#000;line-height:1.35"><div style="font-size:20px;font-weight:700;letter-spacing:.2px;text-transform:uppercase;white-space:nowrap">${CO.name}</div><div style="font-size:13px;white-space:pre-line">${CO.addr}</div><div style="font-size:13px">Tel&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ${CO.tel}</div><div style="font-size:13px">Email : ${CO.email}</div></div></div>`;
+}
+function letterhead(title,color){
+  return `<div style="padding:16px 24px 10px;background:#fff">${letterheadLeft()}</div><div style="display:flex;justify-content:space-between;align-items:flex-end;padding:8px 24px 10px;border-top:2px solid ${CO.brand};border-bottom:1px solid #ddd;background:#fff"><div style="font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:22px;font-weight:700;letter-spacing:1px;color:${color||CO.brand}">${title}</div><div style="text-align:right;font-size:10px;color:#555;line-height:1.4">Company Reg No : ${CO.uen}<br>GST Reg No : ${CO.gst}</div></div>`;
+}
+function letterheadBlock(){
+  return `<div style="padding-bottom:10px;margin-bottom:12px;border-bottom:2px solid ${CO.brand}">${letterheadLeft(70)}</div>`;
+}
+function migrateCO(){
+  if(!CO.logo) CO.logo=LOGO_DEFAULT;
+  if(/10 Anson Road/i.test(CO.addr||'')) CO.addr='101 Upper Cross Street, #07-10, Singapore 058357';
+  if((CO.tel||'')==='+65 6123 4567') CO.tel='+65 8838 6949';
+}
+function setLogo(input){
+  const f=input.files&&input.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ const im=new Image(); im.onload=()=>{
+    const sc=Math.min(1,500/im.width,300/im.height); const c=document.createElement('canvas'); c.width=Math.round(im.width*sc); c.height=Math.round(im.height*sc);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height); CO.logo=c.toDataURL('image/png'); saveCO(); toast('Logo updated'); render(); };
+    im.onerror=()=>toast('That image could not be read',false); im.src=rd.result; };
+  rd.readAsDataURL(f);
+}
+function resetLogo(){ CO.logo=LOGO_DEFAULT; saveCO(); toast('Logo reset'); render(); }
+
 let CO = JSON.parse(localStorage.getItem('mp_co')||'null') || defaultCo();
+try{ if(typeof migrateCO==='function') migrateCO(); }catch(e){}
 // saveCO defined above as async Supabase function
 // Migrate: add fxRates if missing
 if(!CO.fxRates) CO.fxRates = defaultCo().fxRates;
@@ -727,6 +758,7 @@ localStorage.setItem('mp_db', JSON.stringify(DB));
 /* ═══════════════════════════════════════════════
    HELPERS
 ═══════════════════════════════════════════════ */
+
 const cName = id => { const r=DB.clients.find(x=>x.id===id); return r?r.name:id||'—'; };
 const sName = id => { const r=DB.suppliers.find(x=>x.id===id); return r?r.name:id||'—'; };
 const pName = id => { const r=DB.products.find(x=>x.id===id); return r?r.name:id||'—'; };
@@ -2161,19 +2193,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
 
       <!-- ① HEADER BAR -->
-      <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px">Email : ${CO.email}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="color:${CO.accent};font-size:22px;font-weight:700;letter-spacing:1px">QUOTATION</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-        </div>
-      </div>
+      ${letterhead(`QUOTATION`,`${CO.brand}`)}
 
       <!-- ② TO / QUOTATION DETAILS BLOCK -->
       <div style="display:grid;grid-template-columns:1fr auto;gap:0;border-bottom:1px solid #ddd">
@@ -2287,19 +2307,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
 
       <!-- ① HEADER BAR -->
-      <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px">Email : ${CO.email}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="color:${CO.accent};font-size:22px;font-weight:700;letter-spacing:1px">SALES ORDER</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-        </div>
-      </div>
+      ${letterhead(`SALES ORDER`,`${CO.brand}`)}
 
       <!-- ② TO / SO DETAILS BLOCK -->
       <div style="display:grid;grid-template-columns:1fr auto;gap:0;border-bottom:1px solid #ddd">
@@ -2399,19 +2407,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
 
       <!-- ① HEADER BAR -->
-      <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px">Email : ${CO.email}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="color:${CO.accent};font-size:22px;font-weight:700;letter-spacing:1px">TAX INVOICE</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-        </div>
-      </div>
+      ${letterhead(`TAX INVOICE`,`${CO.brand}`)}
 
       <!-- ② META ROW -->
       <div style="background:#f7f8fa;border-bottom:1px solid #ddd;padding:10px 24px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:2px 24px">
@@ -2525,19 +2521,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
 
       <!-- ① HEADER BAR -->
-      <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px">Email : ${CO.email}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="color:${CO.accent};font-size:22px;font-weight:700;letter-spacing:1px">DELIVERY ORDER</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-        </div>
-      </div>
+      ${letterhead(`DELIVERY ORDER`,`${CO.brand}`)}
 
       <!-- ② META ROW -->
       <div style="background:#f7f8fa;border-bottom:1px solid #ddd;padding:10px 24px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:2px 24px">
@@ -2625,18 +2609,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
 
       <!-- ① HEADER BAR -->
-      <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-        <div>
-          <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name} (${CO.uen})</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-          <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-        </div>
-        <div style="text-align:right">
-          <div style="color:${CO.accent};font-size:22px;font-weight:700;letter-spacing:1px">PURCHASE ORDER</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-          <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-        </div>
-      </div>
+      ${letterhead(`PURCHASE ORDER`,`${CO.brand}`)}
 
       <!-- ② TO / PO DETAILS BLOCK -->
       <div style="display:grid;grid-template-columns:1fr auto;gap:0;border-bottom:1px solid #ddd">
@@ -2747,13 +2720,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
   </div>
   <div class="preview-doc" id="print-area" style="border-top:4px solid ${CO.brand}">
     <div class="prev-hdr">
-      <div>
-        <div style="font-size:15px;font-weight:700;color:${CO.brand}">${CO.name}</div>
-        <div style="font-size:11px;color:#555;white-space:pre-line;margin-top:3px">${CO.addr}</div>
-        <div style="font-size:11px;color:#555">Tel: ${CO.tel}${CO.fax?' · Fax: '+CO.fax:''}</div>
-        <div style="font-size:11px;color:#555">${CO.email}${CO.website?' · '+CO.website:''}</div>
-        <div style="font-size:11px;color:#555">UEN: ${CO.uen}${CO.gstOn?' · GST Reg: '+CO.gst:''}</div>
-      </div>
+      ${letterheadLeft(64)}
       <div style="text-align:right">
         <div style="font-size:20px;font-weight:700;color:${CO.brand}">${label}</div>
         <div style="font-size:12px;font-family:monospace;color:#666">${num}</div>
@@ -2996,11 +2963,7 @@ function renderSupInvoicePreview(cur,sub,gst,tot,party){
   </div>
   <div class="preview-doc" id="print-area" style="border-top:4px solid ${CO.brand}">
     <div class="prev-hdr">
-      <div>
-        <div style="font-size:15px;font-weight:700;color:${CO.brand}">${CO.name}</div>
-        <div style="font-size:11px;color:#555;white-space:pre-line;margin-top:3px">${CO.addr}</div>
-        <div style="font-size:11px;color:#555">Tel: ${CO.tel} · ${CO.email}</div>
-      </div>
+      ${letterheadLeft(64)}
       <div style="text-align:right">
         <div style="font-size:17px;font-weight:700;color:${CO.brand}">Purchase Invoice</div>
         <div style="font-size:12px;font-family:monospace;color:#666">${num}</div>
@@ -3202,19 +3165,7 @@ function renderCreditDebitPreview(isCN,cur,sub,gst,tot,party){
     <button class="btn" onclick="printDoc('print')">🖨 Print</button><button class="btn btn-navy" onclick="printDoc('pdf')">⬇ Download PDF</button>
   </div>
   <div class="preview-doc" id="print-area" style="padding:0;max-width:740px;font-family:Arial,sans-serif;font-size:12px">
-    <div style="background:${CO.brand};padding:14px 24px 12px;display:flex;justify-content:space-between;align-items:flex-start">
-      <div>
-        <div style="color:#fff;font-size:16px;font-weight:700;letter-spacing:.3px">${CO.name}</div>
-        <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:4px;white-space:pre-line">${CO.addr}</div>
-        <div style="color:rgba(255,255,255,.75);font-size:11px;margin-top:2px">Tel : ${CO.tel}</div>
-        <div style="color:rgba(255,255,255,.75);font-size:11px">Email : ${CO.email}</div>
-      </div>
-      <div style="text-align:right">
-        <div style="color:${isCN?'#4ade80':'#fb923c'};font-size:22px;font-weight:700;letter-spacing:1px">${isCN?'CREDIT NOTE':'DEBIT NOTE'}</div>
-        <div style="color:rgba(255,255,255,.7);font-size:10px;margin-top:6px">Company Reg No : ${CO.uen}</div>
-        <div style="color:rgba(255,255,255,.7);font-size:10px">GST Reg No : ${CO.gst}</div>
-      </div>
-    </div>
+    ${letterhead(`${isCN?'CREDIT NOTE':'DEBIT NOTE'}`,`${isCN?'#16a34a':'#ea580c'}`)}
 
     <div style="display:grid;grid-template-columns:1fr auto;gap:0;border-bottom:1px solid #ddd">
       <div style="padding:14px 24px;border-right:1px solid #ddd">
@@ -3292,11 +3243,7 @@ function renderSupDOPreview(party){
   </div>
   <div class="preview-doc" id="print-area" style="border-top:4px solid ${CO.brand}">
     <div class="prev-hdr">
-      <div>
-        <div style="font-size:15px;font-weight:700;color:${CO.brand}">${CO.name}</div>
-        <div style="font-size:11px;color:#555;white-space:pre-line;margin-top:3px">${CO.addr}</div>
-        <div style="font-size:11px;color:#555">Tel: ${CO.tel} · ${CO.email}</div>
-      </div>
+      ${letterheadLeft(64)}
       <div style="text-align:right">
         <div style="font-size:17px;font-weight:700;color:${CO.brand}">Goods Received Note</div>
         <div style="font-size:12px;font-family:monospace;color:#666">${num}</div>
@@ -3507,7 +3454,7 @@ async function bkRestore(input){
   try{ localStorage.setItem('mp_pre_restore',JSON.stringify({DB:DB,CO:CO,at:new Date().toISOString()})); }catch(e){}
   const dflt=defaultDB();
   DB=data.DB; ['products','supInvoices','supDOs'].forEach(k=>{ if(!DB[k]) DB[k]=dflt[k]; }); ['creditNotes','debitNotes'].forEach(k=>{ if(!DB[k]) DB[k]=[]; });
-  CO=data.CO; if(!CO.staff)CO.staff=[]; if(!CO.banks)CO.banks=[]; if(!CO.prefix)CO.prefix={}; if(!CO.counter)CO.counter={};
+  CO=data.CO; try{migrateCO();}catch(e){} if(!CO.staff)CO.staff=[]; if(!CO.banks)CO.banks=[]; if(!CO.prefix)CO.prefix={}; if(!CO.counter)CO.counter={};
   try{bkTakeSnap();}catch(e){}
   await saveDB(); await saveCO(); toast('Backup restored ('+n+' records).'); render();
 }
@@ -3829,12 +3776,18 @@ function renderSettingsPanel(){
       <div class="color-row"><div class="color-swatch" id="bc-sw" style="background:${CO.brand}"></div><span style="flex:1;font-size:13px">Primary / header colour</span><input type="color" id="s-brand" value="${CO.brand}" oninput="document.getElementById('bc-sw').style.background=this.value" style="width:80px;height:32px;border:none;cursor:pointer;border-radius:6px"/></div>
       <div class="color-row"><div class="color-swatch" id="ac-sw" style="background:${CO.accent}"></div><span style="flex:1;font-size:13px">Accent / highlight colour</span><input type="color" id="s-accent" value="${CO.accent}" oninput="document.getElementById('ac-sw').style.background=this.value" style="width:80px;height:32px;border:none;cursor:pointer;border-radius:6px"/></div>
     </div>
+    <div class="panel"><h4>Logo</h4>
+      <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        ${CO.logo?`<img src="${CO.logo}" alt="logo" style="height:70px;width:auto;border:1px solid var(--border);border-radius:8px;padding:6px;background:#fff"/>`:'<span style="font-size:12px;color:var(--muted)">No logo</span>'}
+        <div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="setLogo(this)"/>
+          <button class="btn btn-ghost" onclick="document.getElementById('logo-file').click()">Upload logo…</button>
+          <button class="btn btn-ghost" onclick="resetLogo()">Use Macpro logo</button>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px">Shown on the left of every document, quotation, invoice, delivery order and report.</div></div>
+      </div>
+    </div>
     <div class="panel"><h4>Document header preview</h4>
       <div style="border-radius:8px;overflow:hidden;border:1px solid var(--border)">
-        <div style="background:${CO.brand};padding:14px 18px;display:flex;justify-content:space-between;align-items:center">
-          <div><div style="color:#fff;font-size:14px;font-weight:600">${CO.name}</div><div style="color:rgba(255,255,255,.5);font-size:11px">${CO.addr.split('\n')[0]}</div></div>
-          <div style="text-align:right"><div style="color:${CO.accent};font-size:16px;font-weight:700">Quotation</div><div style="color:rgba(255,255,255,.4);font-size:11px">${fullPrefix('quotation')}-XXXX</div></div>
-        </div>
+        ${letterhead(`Quotation`,`${CO.brand}`)}
         <div style="background:#fff;padding:12px 18px;font-size:12px;color:#111">
           <div style="border-bottom:2px solid ${CO.brand};padding-bottom:6px;margin-bottom:8px">Bill to: <strong>ABB Pte Ltd</strong></div>
           <table style="width:100%;border-collapse:collapse;font-size:11px"><tr style="background:${CO.brand}"><th style="color:#fff;padding:5px 8px;text-align:left">Description</th><th style="color:#fff;padding:5px 8px;text-align:right">Amount</th></tr><tr><td style="padding:5px 8px;border-bottom:1px solid #eee">WEG W22 AC Motor 75kW × 2</td><td style="padding:5px 8px;text-align:right;border-bottom:1px solid #eee">SGD 38,400.00</td></tr></table>
@@ -4259,7 +4212,7 @@ function printReport(mode='print'){
     +'td{padding:6px 8px;border-bottom:1px solid #eee}tr:nth-child(even){background:#f9f9f9}'
     +'.footer{margin-top:14px;font-size:10px;color:#aaa;border-top:1px solid #eee;padding-top:8px}'
     +'@media print{body{padding:8mm}@page{margin:8mm}}</style></head><body>'
-    +'<h1>'+CO.name+'</h1>'
+    +letterheadBlock()
     +'<div class="sub">'+title+(period&&period!=='All'?' &nbsp;·&nbsp; Period: <strong>'+period+'</strong>':'')+' &nbsp;·&nbsp; Generated: '+today()+'</div>'
     +'<div class="chips">'+chips+'</div>'
     +'<table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead>'
@@ -4640,7 +4593,7 @@ function buildSOAHtml(){
   @media print{body{padding:8mm}@page{margin:8mm}}`;
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>SOA — ${cl?.name||''}</title><style>${css}</style></head><body>
-  <h1>${CO.name}</h1>
+  ${letterheadBlock()}
   <div class="sub">Statement of Account &nbsp;·&nbsp; Period: <strong>${from}</strong> to <strong>${to}</strong></div>
   <div class="info">
     <strong>${cl?.name||'—'}</strong>${cl?.tel?' &nbsp;·&nbsp; '+cl.tel:''}${cl?.email?' &nbsp;·&nbsp; '+cl.email:''}<br>
@@ -4928,7 +4881,7 @@ function printClientReport(mode='print'){
     +'td{padding:6px 8px;border-bottom:1px solid #eee}tr:nth-child(even){background:#f9f9f9}'
     +'.r{text-align:right}.footer{margin-top:14px;font-size:10px;color:#aaa;border-top:1px solid #eee;padding-top:8px}'
     +'@media print{body{padding:8mm}@page{margin:8mm}}</style></head><body>'
-    +'<h1>'+CO.name+'</h1>'
+    +letterheadBlock()
     +'<div class="sub">Client Report &nbsp;·&nbsp; Period: <strong>'+period+'</strong> &nbsp;·&nbsp; Type: <strong>'+(type==='all'?'All':type)+'</strong></div>'
     +'<div class="info"><strong>'+cl.name+'</strong>'+(cl.tel?' &nbsp;·&nbsp; '+cl.tel:'')+(cl.email?' &nbsp;·&nbsp; '+cl.email:'')+(cl.contact?' &nbsp;·&nbsp; Attn: '+cl.contact:'')+'</div>'
     +'<div class="chips">'+chips+'</div>'

@@ -441,6 +441,7 @@ function setSyncStatus(s){
 
 /* ── CLOUD SAVE ── */
 async function saveDB(){
+  try{bkAutoSoon();}catch(e){}
   localStorage.setItem('mp_db',JSON.stringify(DB));
   const sb=getSB(); if(!sb){setSyncStatus('offline');return;}
   setSyncStatus('syncing');
@@ -3354,6 +3355,84 @@ async function runAI(){
   }catch(e){ out.textContent='Error: '+e.message; }
 }
 
+
+/* ═══════════════════════════════════════════════
+   BACKUP & RESTORE
+═══════════════════════════════════════════════ */
+const BK={dir:null,dirName:'',last:'',auto:false,perm:''};
+try{ BK.last=localStorage.getItem('mp_last_backup')||''; BK.auto=localStorage.getItem('mp_bk_auto')==='1'; BK.dirName=localStorage.getItem('mp_bk_dirname')||''; }catch(e){}
+const _bkAsk=msg=>typeof uiConfirm==='function'?uiConfirm(msg):Promise.resolve(confirm(msg));
+function _idb(){ return new Promise((res,rej)=>{ const r=indexedDB.open('mp_backup',1); r.onupgradeneeded=()=>r.result.createObjectStore('h'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function _idbSet(k,v){ try{ const d=await _idb(); await new Promise((res,rej)=>{const t=d.transaction('h','readwrite');t.objectStore('h').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error);}); }catch(e){} }
+async function _idbGet(k){ try{ const d=await _idb(); return await new Promise((res,rej)=>{const q=d.transaction('h').objectStore('h').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}); }catch(e){ return null; } }
+function bkPayload(){ return {app:'macpro-document-hub',version:1,exportedAt:new Date().toISOString(),DB:DB,CO:CO}; }
+function bkName(auto){ if(auto) return 'MacproHub_AutoBackup.json'; const d=new Date(),p=n=>String(n).padStart(2,'0'); return `MacproHub_Backup_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.json`; }
+function bkMarkDone(where){ BK.last=new Date().toLocaleString('en-SG')+' — '+where; try{localStorage.setItem('mp_last_backup',BK.last);}catch(e){} if(S_TAB==='backup'&&PAGE==='settings') render(); }
+async function bkSaveAs(){
+  const text=JSON.stringify(bkPayload(),null,2), name=bkName();
+  if(window.showSaveFilePicker){
+    try{
+      const h=await showSaveFilePicker({suggestedName:name,types:[{description:'Backup file',accept:{'application/json':['.json']}}]});
+      const w=await h.createWritable(); await w.write(text); await w.close();
+      bkMarkDone(h.name); toast('Backup saved: '+h.name); return;
+    }catch(e){ if(e&&e.name==='AbortError') return; }
+  }
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'application/json'})); a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  bkMarkDone('downloaded '+name); toast('Backup file ready: '+name);
+}
+async function bkChooseFolder(){
+  if(!window.showDirectoryPicker){ toast('This browser or view cannot choose a folder. Use "Save backup as…" instead.',false); return; }
+  try{
+    const h=await showDirectoryPicker({mode:'readwrite'});
+    BK.dir=h; BK.dirName=h.name; BK.perm='granted'; await _idbSet('dir',h);
+    try{localStorage.setItem('mp_bk_dirname',h.name);}catch(e){}
+    toast('Backup folder set: '+h.name); if(PAGE==='settings') render();
+  }catch(e){ if(!(e&&e.name==='AbortError')) toast('Could not use that folder: '+(e&&e.message||e),false); }
+}
+async function _bkDir(ask){
+  if(!BK.dir) BK.dir=await _idbGet('dir');
+  if(!BK.dir) return null;
+  try{
+    let p=await BK.dir.queryPermission({mode:'readwrite'});
+    if(p!=='granted'&&ask) p=await BK.dir.requestPermission({mode:'readwrite'});
+    BK.perm=p; return p==='granted'?BK.dir:null;
+  }catch(e){ return null; }
+}
+async function bkToFolder(auto){
+  const dir=await _bkDir(!auto);
+  if(!dir){ if(!auto) toast('Choose a backup folder first (or allow access again).',false); return false; }
+  try{
+    const name=bkName(auto);
+    const fh=await dir.getFileHandle(name,{create:true}); const w=await fh.createWritable();
+    await w.write(JSON.stringify(bkPayload(),null,2)); await w.close();
+    bkMarkDone((BK.dirName||dir.name)+'/'+name); if(!auto) toast('Backup saved to '+(BK.dirName||dir.name)+'/'+name); return true;
+  }catch(e){ if(!auto) toast('Backup failed: '+(e&&e.message||e),false); return false; }
+}
+function bkToggleAuto(on){ BK.auto=!!on; try{localStorage.setItem('mp_bk_auto',on?'1':'0');}catch(e){} if(on&&!BK.dirName) toast('Choose a backup folder to use automatic backup.',false); render(); }
+let _bkAutoT=null,_bkAutoLast=0;
+function bkAutoSoon(){
+  if(!BK.auto||!BK.dirName) return;
+  clearTimeout(_bkAutoT);
+  _bkAutoT=setTimeout(()=>{ if(Date.now()-_bkAutoLast<300000) return; _bkAutoLast=Date.now(); bkToFolder(true); },15000);
+}
+function bkPickRestore(){ const i=document.getElementById('bk-file'); if(i){ i.value=''; i.click(); } }
+async function bkRestore(input){
+  const f=input.files&&input.files[0]; if(!f) return;
+  let data; try{ data=JSON.parse(await f.text()); }catch(e){ toast('That file is not a valid backup.',false); return; }
+  const okShape=data&&data.DB&&typeof data.DB==='object'&&Array.isArray(data.DB.clients)&&Array.isArray(data.DB.quotations)&&data.CO&&typeof data.CO==='object';
+  if(!okShape){ toast('That file is not a Macpro Document Hub backup.',false); return; }
+  const n=SYNC_KEYS_BK().reduce((t,k)=>t+(Array.isArray(data.DB[k])?data.DB[k].length:0),0);
+  const when=data.exportedAt?new Date(data.exportedAt).toLocaleString('en-SG'):'unknown date';
+  if(!await _bkAsk(`Restore backup from ${when}?\n${n} records will REPLACE all current data. A copy of the current data is kept in this browser first.`)) return;
+  try{ localStorage.setItem('mp_pre_restore',JSON.stringify({DB:DB,CO:CO,at:new Date().toISOString()})); }catch(e){}
+  const dflt=defaultDB();
+  DB=data.DB; ['products','supInvoices','supDOs'].forEach(k=>{ if(!DB[k]) DB[k]=dflt[k]; }); ['creditNotes','debitNotes'].forEach(k=>{ if(!DB[k]) DB[k]=[]; });
+  CO=data.CO; if(!CO.staff)CO.staff=[]; if(!CO.banks)CO.banks=[]; if(!CO.prefix)CO.prefix={}; if(!CO.counter)CO.counter={};
+  await saveDB(); await saveCO(); toast('Backup restored ('+n+' records).'); render();
+}
+function SYNC_KEYS_BK(){ return ['quotations','invoices','dos','pos','clientPOs','supInvoices','supDOs','creditNotes','debitNotes','clients','suppliers','products']; }
+(async()=>{ try{ const h=await _idbGet('dir'); if(h){ BK.dir=h; BK.dirName=h.name; } }catch(e){} })();
+
 /* ═══════════════════════════════════════════════
    SETTINGS
 ═══════════════════════════════════════════════ */
@@ -3367,6 +3446,7 @@ function renderSettings(){
     {id:'staff',   label:'Staff / PIC'},
     {id:'documents',label:'Document settings'},
     {id:'branding', label:'Branding'},
+    {id:'backup',  label:'💾 Backup & Restore'},
   ];
   return `<div class="settings-layout">
     <div>
@@ -3386,6 +3466,34 @@ function renderSettings(){
 }
 
 function renderSettingsPanel(){
+  if(S_TAB==='backup'){
+    const total=SYNC_KEYS_BK().reduce((t,k)=>t+((DB[k]||[]).length),0);
+    const canFolder=!!window.showDirectoryPicker;
+    return `
+    <div class="panel"><h4>💾 Backup</h4>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Saves all your data (${total} records plus company settings) into one file that you keep wherever you like: your laptop, a USB drive or a synced Google Drive / OneDrive folder.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn btn-navy" onclick="bkSaveAs()">💾 Save backup as… (choose where)</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted)">Last backup: <strong>${BK.last||'never'}</strong></div>
+    </div>
+    <div class="panel"><h4>📁 Backup folder${canFolder?'':' (not available in this view)'}</h4>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Pick a folder once and the hub can save backups into it with one click, or automatically after you make changes. Works in Chrome and Edge when you open the file directly.</div>
+      <div style="font-size:13px;margin-bottom:10px">Selected folder: <strong>${BK.dirName||'none chosen'}</strong></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-ghost" onclick="bkChooseFolder()" ${canFolder?'':'disabled'}>Choose folder…</button>
+        <button class="btn btn-navy" onclick="bkToFolder(false)" ${BK.dirName?'':'disabled'}>Back up to folder now</button>
+        <label style="font-size:13px;display:flex;align-items:center;gap:6px;margin-left:6px"><input type="checkbox" ${BK.auto?'checked':''} ${BK.dirName?'':'disabled'} onchange="bkToggleAuto(this.checked)"/> Automatic backup after changes</label>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:8px">Automatic backup overwrites one file, MacproHub_AutoBackup.json, at most every 5 minutes. After you reopen the file, your browser may ask you to allow folder access again.</div>
+    </div>
+    <div class="panel"><h4>♻️ Restore</h4>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:12px">Load a backup file. This replaces all current data, so back up first if unsure.</div>
+      <input type="file" id="bk-file" accept=".json,application/json" style="display:none" onchange="bkRestore(this)"/>
+      <button class="btn btn-ghost" onclick="bkPickRestore()">Restore from backup file…</button>
+    </div>`;
+  }
+
   if(S_TAB==='profile') return `
     <div class="panel"><h4>Company identity</h4>
       <div class="frow c2"><div class="fgrp"><label>Full company name</label><input id="s-name" value="${CO.name}"/></div><div class="fgrp"><label>Short / display name</label><input id="s-short" value="${CO.shortName||''}"/></div></div>

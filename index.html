@@ -840,6 +840,12 @@ function nav(p){
    RENDER
 ═══════════════════════════════════════════════ */
 function render(){
+  const a=document.activeElement, keepId=(a&&a.id&&a.id.indexOf('q-')===0)?a.id:null;
+  const ss=keepId?a.selectionStart:0, se=keepId?a.selectionEnd:0;
+  _render0();
+  if(keepId){ const el=document.getElementById(keepId); if(el){ el.focus(); try{el.setSelectionRange(ss,se);}catch(e){} } }
+}
+function _render0(){
   const C=document.getElementById('content');
   const TA=document.getElementById('tb-acts');
   TA.innerHTML='';
@@ -957,7 +963,7 @@ function renderContacts(type){
   const q=SEARCH[type].toLowerCase();
   const fl=q?list.filter(x=>x.name.toLowerCase().includes(q)||(x.contact||'').toLowerCase().includes(q)):list;
   return `
-  <div class="search-bar"><input placeholder="Search by name or contact…" value="${SEARCH[type]}" oninput="SEARCH['${type}']=this.value;render()"/></div>
+  <div class="search-bar"><input id="q-${type}" placeholder="Search by name or contact…" value="${SEARCH[type]}" oninput="SEARCH['${type}']=this.value;render()"/></div>
   ${fl.length===0?`<div class="empty">No ${type} found.</div>`:''}
   <div class="contact-grid">${fl.map(x=>`
     <div class="contact-card" onclick="openModal('${isC?'client':'supplier'}','${x.id}')">
@@ -988,7 +994,7 @@ function renderProducts(){
   const fl=q?DB.products.filter(p=>p.name.toLowerCase().includes(q)||p.code.toLowerCase().includes(q)||(p.category||'').toLowerCase().includes(q)):DB.products;
   return `
   <div class="search-bar">
-    <input placeholder="Search by name, code, or category…" value="${SEARCH.products}" oninput="SEARCH.products=this.value;render()"/>
+    <input id="q-products" placeholder="Search by name, code, or category…" value="${SEARCH.products}" oninput="SEARCH.products=this.value;render()"/>
     <select onchange="SEARCH.products=this.value;render()" style="padding:8px 10px;border:1px solid var(--border-str);border-radius:var(--radius);background:var(--input);color:var(--text);font-size:13px">
       <option value="">All categories</option>
       ${cats.map(c=>`<option value="${c}" ${SEARCH.products===c?'selected':''}>${c}</option>`).join('')}
@@ -1859,7 +1865,7 @@ function renderDocForm(){
           <div class="fgrp" id="f-gst-rate-wrap" style="${docGstOn()?'':'opacity:.4;pointer-events:none'}">
             <label>GST rate (%)</label>
             <input type="number" id="f-gst-rate" value="${docGstRate()}" min="0" max="30" step="0.1"
-              oninput="FORM.docGstRate=parseFloat(this.value)||0;recalc()"/>
+              oninput="FORM.docGstRate=parseFloat(this.value)||0;recalc(true)"/>
           </div>
           <div class="fgrp" style="justify-content:flex-end;padding-top:18px">
             <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1937,7 +1943,7 @@ function renderLines(){
     </td>
     <td><input type="text" inputmode="decimal" value="${l.qty||''}" placeholder="0"
       onfocus="this.select()"
-      oninput="LINE_ITEMS[${i}].qty=parseFloat(this.value.replace(/,/g,''))||0;recalc()"
+      oninput="LINE_ITEMS[${i}].qty=parseFloat(this.value.replace(/,/g,''))||0;recalc(true)"
       style="width:60px;text-align:right;-moz-appearance:textfield;font-variant-numeric:tabular-nums"/></td>
     <td><select onchange="LINE_ITEMS[${i}].unit=this.value" style="width:auto;padding:5px 4px">
       ${['pcs','lot','set','unit','hr','kg','m','length'].map(u=>`<option ${l.unit===u?'selected':''}>${u}</option>`).join('')}
@@ -1945,9 +1951,9 @@ function renderLines(){
     <td><input type="text" inputmode="decimal" value="${l.unitPrice||''}" placeholder="0.00"
       onfocus="this.select()"
       onblur="if(!this.value)this.value='';LINE_ITEMS[${i}].unitPrice=parseFloat(this.value.replace(/,/g,''))||0;recalc()"
-      oninput="LINE_ITEMS[${i}].unitPrice=parseFloat(this.value.replace(/,/g,''))||0"
+      oninput="LINE_ITEMS[${i}].unitPrice=parseFloat(this.value.replace(/,/g,''))||0;recalc(true)"
       style="text-align:right;width:100%;border:1px solid var(--border-str);border-radius:6px;padding:5px 8px;font-size:13px;background:var(--input);color:var(--text);font-family:inherit"/></td>
-    <td style="text-align:right;font-size:13px;font-weight:600;color:var(--text);padding-right:10px;white-space:nowrap">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td>
+    <td class="ln-tot" style="text-align:right;font-size:13px;font-weight:600;color:var(--text);padding-right:10px;white-space:nowrap">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td>
     <td style="white-space:nowrap">
       <button onclick="togglePicker(${i})" style="background:none;border:1px solid var(--border-str);border-radius:4px;cursor:pointer;color:var(--purple-tx);font-size:10px;padding:3px 5px" title="Pick from products">📦 Pick product</button>
       <button onclick="remLine(${i})" style="background:none;border:none;cursor:pointer;color:var(--danger);font-size:18px;line-height:1;margin-left:2px">×</button>
@@ -1964,8 +1970,13 @@ function onPICChange(name){
     if(el) el.value = staff.mobile;
   }
 }
-function recalc(){
-  const lb=document.getElementById('line-body'); if(lb) lb.innerHTML=renderLines();
+function recalc(keepRows){
+  const lb=document.getElementById('line-body');
+  if(lb){
+    if(keepRows){ // update totals only, so the field being typed in keeps focus
+      lb.querySelectorAll('.ln-tot').forEach((td,k)=>{const l=LINE_ITEMS[k]; if(l) td.textContent=(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2});});
+    } else lb.innerHTML=renderLines();
+  }
   const cur=FORM.currency||CO.currency;
   const sub=LINE_ITEMS.reduce((s,l)=>s+(l.qty*l.unitPrice),0);
   const gstOn=docGstOn(), rate=docGstRate();
@@ -2926,7 +2937,7 @@ function renderSupInvoiceForm(){
           </div>
           <div class="fgrp" id="f-gst-rate-wrap" style="${docGstOn()?'':'opacity:.4;pointer-events:none'}">
             <label>GST rate (%)</label>
-            <input type="number" id="f-gst-rate" value="${docGstRate()}" min="0" max="30" step="0.1" oninput="FORM.docGstRate=parseFloat(this.value)||0;recalc()"/>
+            <input type="number" id="f-gst-rate" value="${docGstRate()}" min="0" max="30" step="0.1" oninput="FORM.docGstRate=parseFloat(this.value)||0;recalc(true)"/>
           </div>
           <div class="fgrp" style="justify-content:flex-end;padding-top:18px">
             <div style="display:flex;gap:6px">

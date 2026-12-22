@@ -842,9 +842,10 @@ function nav(p){
 function render(){
   const a=document.activeElement, keepId=(a&&a.id&&a.id.indexOf('q-')===0)?a.id:null;
   const ss=keepId?a.selectionStart:0, se=keepId?a.selectionEnd:0;
-  _render0();
+  _render0(); growAll();
   if(keepId){ const el=document.getElementById(keepId); if(el){ el.focus(); try{el.setSelectionRange(ss,se);}catch(e){} } }
 }
+window.addEventListener('resize',()=>growAll());
 function _render0(){
   const C=document.getElementById('content');
   const TA=document.getElementById('tb-acts');
@@ -1662,7 +1663,7 @@ function selectProduct(idx, prodId){
   LINE_ITEMS[idx].unit=prod.unit;
   LINE_ITEMS[idx].unitPrice=prod.unitPrice;
   PROD_PICKER_IDX=-1;
-  const lb=document.getElementById('line-body'); if(lb){ lb.innerHTML=renderLines(); recalc(); }
+  const lb=document.getElementById('line-body'); if(lb){ lb.innerHTML=renderLines();growAll(); recalc(); }
 }
 
 function goProducts(){
@@ -1671,12 +1672,12 @@ function goProducts(){
 
 function togglePicker(idx){
   PROD_PICKER_IDX=PROD_PICKER_IDX===idx?-1:idx;
-  const lb=document.getElementById('line-body'); if(lb) lb.innerHTML=renderLines();
+  const lb=document.getElementById('line-body'); if(lb) lb.innerHTML=renderLines();growAll();
   placePicker();
 }
 function placePicker(){
   const dd=document.querySelector('#line-body .prod-dropdown.open'); if(!dd) return;
-  const inp=dd.parentElement.querySelector('input'); const r=inp.getBoundingClientRect();
+  const inp=dd.parentElement.querySelector('input,textarea'); const r=inp.getBoundingClientRect();
   const h=Math.min(dd.scrollHeight,240), below=window.innerHeight-r.bottom-8, above=r.top-8;
   dd.style.position='fixed'; dd.style.left=r.left+'px'; dd.style.width=Math.max(r.width,320)+'px'; dd.style.right='auto';
   dd.style.maxHeight=Math.min(240,Math.max(below>=h?below:above,120))+'px';
@@ -1686,7 +1687,7 @@ function placePicker(){
 document.addEventListener('click',e=>{
   if(PROD_PICKER_IDX<0) return;
   if(e.target.closest('.prod-dropdown')||e.target.closest('button[title="Pick from products"]')) return;
-  PROD_PICKER_IDX=-1; const lb=document.getElementById('line-body'); if(lb) lb.innerHTML=renderLines();
+  PROD_PICKER_IDX=-1; const lb=document.getElementById('line-body'); if(lb) lb.innerHTML=renderLines();growAll();
 });
 
 function renderDocForm(){
@@ -1925,13 +1926,15 @@ function onParty(val){
   render();
 }
 
+function autoGrow(el){ el.style.height='auto'; el.style.height=Math.max(34,el.scrollHeight+2)+'px'; }
+function growAll(){ document.querySelectorAll('#line-body textarea.desc-ta').forEach(autoGrow); }
 function renderLines(){
   const activeProds=DB.products.filter(p=>p.status==='active');
   return LINE_ITEMS.map((l,i)=>`<tr>
     <td style="text-align:center;color:var(--muted);font-size:12px;font-weight:600">${i+1}</td>
     <td>
       <div class="prod-picker">
-        <input value="${l.desc}" oninput="LINE_ITEMS[${i}].desc=this.value" placeholder="Description or pick product ↓" style="width:100%"/>
+        <textarea class="desc-ta" rows="1" oninput="LINE_ITEMS[${i}].desc=this.value;autoGrow(this)" placeholder="Description or pick product ↓ (Enter = new line)" style="width:100%;min-height:34px;resize:vertical;overflow:hidden;line-height:1.4;font-family:inherit;font-size:13px;padding:6px 8px;border:1px solid var(--border-str);border-radius:6px;background:var(--input);color:var(--text);box-sizing:border-box">${String(l.desc||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')}</textarea>
         <div class="prod-dropdown ${PROD_PICKER_IDX===i?'open':''}">
           <div class="prod-dd-item" style="position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--border-str);color:var(--purple-tx);font-weight:600" onclick="goProducts()">📦 Open Product database →</div>
           ${activeProds.map(p=>`<div class="prod-dd-item" onclick="selectProduct(${i},'${p.id}')">
@@ -1975,7 +1978,7 @@ function recalc(keepRows){
   if(lb){
     if(keepRows){ // update totals only, so the field being typed in keeps focus
       lb.querySelectorAll('.ln-tot').forEach((td,k)=>{const l=LINE_ITEMS[k]; if(l) td.textContent=(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2});});
-    } else lb.innerHTML=renderLines();
+    } else { lb.innerHTML=renderLines();growAll(); }
   }
   const cur=FORM.currency||CO.currency;
   const sub=LINE_ITEMS.reduce((s,l)=>s+(l.qty*l.unitPrice),0);
@@ -2024,7 +2027,7 @@ function updateGstStatus(){
   el.style.color=on?'var(--success-tx)':'var(--warning-tx)';
   el.innerHTML=on?`✓ GST at <strong>${rate}%</strong> applied to this document`:'⚠ GST not applied to this document';
 }
-function addLine(){ LINE_ITEMS.push({desc:'',qty:1,unit:'pcs',unitPrice:0}); const lb=document.getElementById('line-body'); if(lb)lb.innerHTML=renderLines(); }
+function addLine(){ LINE_ITEMS.push({desc:'',qty:1,unit:'pcs',unitPrice:0}); const lb=document.getElementById('line-body'); if(lb)lb.innerHTML=renderLines();growAll(); }
 function remLine(i){ LINE_ITEMS.splice(i,1); recalc(); }
 
 function saveDoc(){
@@ -2769,7 +2772,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
     </div>
     <table class="prev-tbl">
       <thead><tr style="background:${CO.brand}"><th>#</th><th>Description</th><th>Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Amount (${cur})</th></tr></thead>
-      <tbody>${LINE_ITEMS.map((l,i)=>`<tr><td>${i+1}</td><td>${l.desc||'—'}</td><td>${l.qty}</td><td>${l.unit}</td><td class="r">${l.unitPrice.toLocaleString('en-SG',{minimumFractionDigits:2})}</td><td class="r">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td></tr>`).join('')}</tbody>
+      <tbody>${LINE_ITEMS.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:pre-line">${l.desc||'—'}</td><td>${l.qty}</td><td>${l.unit}</td><td class="r">${l.unitPrice.toLocaleString('en-SG',{minimumFractionDigits:2})}</td><td class="r">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td></tr>`).join('')}</tbody>
     </table>
     <div style="display:flex;justify-content:flex-end">
       <table style="width:230px;font-size:12px">
@@ -3013,7 +3016,7 @@ function renderSupInvoicePreview(cur,sub,gst,tot,party){
     </div>
     <table class="prev-tbl">
       <thead><tr style="background:${CO.brand}"><th>#</th><th>Description</th><th>Qty</th><th>Unit</th><th class="r">Unit price</th><th class="r">Amount (${cur})</th></tr></thead>
-      <tbody>${LINE_ITEMS.map((l,i)=>`<tr><td>${i+1}</td><td>${l.desc||'—'}</td><td>${l.qty}</td><td>${l.unit}</td><td class="r">${l.unitPrice.toLocaleString('en-SG',{minimumFractionDigits:2})}</td><td class="r">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td></tr>`).join('')}</tbody>
+      <tbody>${LINE_ITEMS.map((l,i)=>`<tr><td>${i+1}</td><td style="white-space:pre-line">${l.desc||'—'}</td><td>${l.qty}</td><td>${l.unit}</td><td class="r">${l.unitPrice.toLocaleString('en-SG',{minimumFractionDigits:2})}</td><td class="r">${(l.qty*l.unitPrice).toLocaleString('en-SG',{minimumFractionDigits:2})}</td></tr>`).join('')}</tbody>
     </table>
     <div style="display:flex;justify-content:flex-end">
       <table style="width:230px;font-size:12px">
@@ -3322,7 +3325,7 @@ async function runAI(){
     });
     const d=await r.json();
     const parsed=JSON.parse(d.content.map(c=>c.text||'').join('').replace(/```json|```/g,'').trim());
-    if(parsed.lines?.length){ LINE_ITEMS=parsed.lines.map(l=>({...l})); const lb=document.getElementById('line-body'); if(lb)lb.innerHTML=renderLines(); recalc(); }
+    if(parsed.lines?.length){ LINE_ITEMS=parsed.lines.map(l=>({...l})); const lb=document.getElementById('line-body'); if(lb)lb.innerHTML=renderLines();growAll(); recalc(); }
     if(parsed.notes){ FORM.notes=parsed.notes; const fn=document.getElementById('f-notes'); if(fn)fn.value=parsed.notes; }
     out.textContent=`✓ ${parsed.lines?.length||0} line(s) added. Review and adjust above.`;
   }catch(e){ out.textContent='Error: '+e.message; }

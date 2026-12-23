@@ -1490,6 +1490,7 @@ function fromQTtoInvoice(qtId){
     docGstOn:qt.docGstOn, docGstRate:qt.docGstRate,
     billingAddr:'', deliveryAddr:'', deliveryAttn:'',
     transport:'', ourRef:'', doRef:'', invRef:'', poRef:qt.ref||'',
+    srcQtId:qtId, pic:qt.pic||'', picTel:qt.picTel||'',
   };
   nav('invoice'); setTimeout(()=>{DOC_TYPE='invoice';EDIT_ID='new';render();},10);
 }
@@ -1508,6 +1509,7 @@ function fromQTtoDO(qtId){
     billingAddr:'', deliveryAddr:'', deliveryAttn:'',
     transport:'', ourRef:'', doRef:'', invRef:'', poRef:qt.ref||'',
     srcType:'quotation', srcId:qtId,
+    srcQtId:qtId, pic:qt.pic||'', picTel:qt.picTel||'',
   };
   nav('do'); setTimeout(()=>{DOC_TYPE='do';EDIT_ID='new';render();},10);
 }
@@ -1525,7 +1527,7 @@ function fromQTtoSO(qtId){
     docGstOn:qt.docGstOn, docGstRate:qt.docGstRate,
     billingAddr:'', deliveryAddr:'', deliveryAttn:'',
     transport:'', ourRef:'', doRef:'', invRef:'', poRef:qt.ref||'',
-    soStatus:'outstanding', srcQtId:qtId,
+    soStatus:'outstanding', srcQtId:qtId, pic:qt.pic||'', picTel:qt.picTel||'',
   };
   // Mark quotation as converted
   qt.status='converted';
@@ -1550,6 +1552,7 @@ function fromINVtoDO(invId){
     deliveryAttn:inv.deliveryAttn||'', transport:inv.transport||'',
     ourRef:inv.ourRef||'', doRef:'', invRef:invId, poRef:inv.poRef||inv.ref||'',
     srcType:'invoice', srcId:invId,
+    srcQtId:inv.srcQtId||'', pic:inv.pic||'', picTel:inv.picTel||'',
   };
   nav('do'); setTimeout(()=>{DOC_TYPE='do';EDIT_ID='new';render();},10);
 }
@@ -1620,7 +1623,7 @@ function fromCPOInv(cpoId){
   DOC_TYPE='invoice'; EDIT_ID='new'; DOC_TAB='edit';
   LINE_ITEMS=cpo.lines&&cpo.lines.length?cpo.lines.map(l=>({...l})):[{desc:cpo.items,qty:1,unit:'lot',unitPrice:cpo.amount}];
   const cl=DB.clients.find(x=>x.id===cpo.clientId)||{};
-  FORM={clientId:cpo.clientId,date:today(),ref:cpo.ref,terms:cpo.terms||cl.terms||'30 days',currency:cpo.currency||CO.currency,notes:cpo.notes||'',attn:cpo.attn||cl.contact||'',valid:addDays(today(),30),due:addDays(today(),30),docGstOn:undefined,docGstRate:undefined};
+  FORM={clientId:cpo.clientId,date:today(),ref:cpo.ref,terms:cpo.terms||cl.terms||'30 days',currency:cpo.currency||CO.currency,notes:cpo.notes||'',attn:cpo.attn||cl.contact||'',valid:addDays(today(),30),due:addDays(today(),30),docGstOn:undefined,docGstRate:undefined,srcQtId:cpo.srcQtId||'',pic:cpo.pic||'',picTel:cpo.picTel||''};
   cpo.status='invoiced';
   saveDB();
   nav('invoice'); setTimeout(()=>{DOC_TYPE='invoice';EDIT_ID='new';render();},10);
@@ -1639,6 +1642,7 @@ function fromCPOtoDO(cpoId){
     billingAddr:'', deliveryAddr:'', deliveryAttn:'',
     transport:'', ourRef:'', doRef:'', invRef:'', poRef:cpo.ref||'',
     srcType:'client-po', srcId:cpoId,
+    srcQtId:cpo.srcQtId||'', pic:cpo.pic||'', picTel:cpo.picTel||'',
   };
   nav('do'); setTimeout(()=>{DOC_TYPE='do';EDIT_ID='new';render();},10);
 }
@@ -1781,6 +1785,7 @@ function renderDocForm(){
       <div class="fgrp"><label>Delivery remarks</label><input id="f-delivery" value="${FORM.delivery||''}" oninput="FORM.delivery=this.value" placeholder="e.g. Ex-stock, approx. 2–3 working weeks to Singapore"/></div>
     </div>
     <div class="frow c2">${bankSelectHtml()}</div>`:''}
+    ${(DOC_TYPE==='client-po'||DOC_TYPE==='invoice'||DOC_TYPE==='do')?picBlockHtml():''}
     ${(DOC_TYPE==='invoice'||DOC_TYPE==='do')?`
     <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:12px">
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Address &amp; reference details</div>
@@ -1964,6 +1969,28 @@ function renderLines(){
   </tr>`).join('');
 }
 
+function picBlockHtml(){
+  const staff=CO.staff||[]; const cur=FORM.pic||'';
+  const opts=staff.map(x=>x.name); if(cur&&!opts.includes(cur)) opts.push(cur);
+  const cid=FORM.clientId, qts=DB.quotations.filter(q=>!cid||q.clientId===cid);
+  return `<div class="frow c2">
+    <div class="fgrp"><label>PIC (person in charge)</label>
+      <select id="f-pic" onchange="onPICChange(this.value)"><option value="">— Select PIC —</option>
+        ${opts.map(n=>`<option value="${n}" ${cur===n?'selected':''}>${n}</option>`).join('')}</select></div>
+    <div class="fgrp"><label>Contact no.</label>
+      <input id="f-pictel" value="${FORM.picTel||''}" oninput="FORM.picTel=this.value" placeholder="Auto-filled from PIC selection"/></div>
+  </div>
+  <div class="frow c2">
+    <div class="fgrp"><label>Quotation no.</label>
+      <input id="f-srcqt" list="dl-qts" value="${FORM.srcQtId||''}" oninput="FORM.srcQtId=this.value" onchange="onQtPick(this.value)" placeholder="Pick or type quotation no."/>
+      <datalist id="dl-qts">${qts.map(q=>`<option value="${q.id}">${q.ref?q.ref:''}</option>`).join('')}</datalist></div>
+  </div>`;
+}
+function onQtPick(v){
+  FORM.srcQtId=v;
+  const q=DB.quotations.find(x=>x.id===v); if(!q) return;
+  if(q.pic){ FORM.pic=q.pic; FORM.picTel=q.picTel||''; const a=document.getElementById('f-pic'); if(a){ if(![...a.options].some(o=>o.value===q.pic)){const o=document.createElement('option');o.value=o.textContent=q.pic;a.appendChild(o);} a.value=q.pic; } const b=document.getElementById('f-pictel'); if(b) b.value=FORM.picTel; }
+}
 function onPICChange(name){
   FORM.pic = name;
   const staff = (CO.staff||[]).find(s=>s.name===name);
@@ -2182,6 +2209,7 @@ function saveDoc(){
     rec.items=LINE_ITEMS.map(l=>l.desc).filter(Boolean).join(', ')||rec.items||'';
     if(isNew && FORM.srcQtId) rec.srcQtId=FORM.srcQtId;
   }
+  if(DOC_TYPE==='client-po'||DOC_TYPE==='invoice'||DOC_TYPE==='do'){ const qe=document.getElementById('f-srcqt'); rec.srcQtId=qe?qe.value.trim():(FORM.srcQtId||''); }
   if(isNew) DB[key].push(rec);
   else { const idx=DB[key].findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB[key][idx]=rec; }
   saveDB(); DOC_TYPE=null; toast('Document saved'); render();
@@ -2443,11 +2471,14 @@ function renderPreview(label,cur,sub,gst,tot,party){
           <tr><td style="color:#555;padding:2px 0;width:110px;white-space:nowrap">Invoice No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0;font-weight:700">${num}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Delivery Order No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.doRef||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Our Reference</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.ourRef||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Quotation No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.srcQtId||'—'}</td></tr>
         </tbody></table>
         <table style="border-collapse:collapse;width:100%"><tbody>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Date</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${dateStr}</td></tr>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Purchase Order No</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.ref||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Payment Term</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.terms||'30 Days'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">PIC</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.pic||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Contact No</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.picTel||'—'}</td></tr>
         </tbody></table>
       </div>
 
@@ -2557,11 +2588,14 @@ function renderPreview(label,cur,sub,gst,tot,party){
           <tr><td style="color:#555;padding:2px 0;width:110px;white-space:nowrap">Delivery Order No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0;font-weight:700">${num}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Invoice No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.invRef||FORM.ref||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Our Reference</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.ourRef||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Quotation No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.srcQtId||'—'}</td></tr>
         </tbody></table>
         <table style="border-collapse:collapse;width:100%"><tbody>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Date</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${dateStr}</td></tr>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Purchase Order No</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.poRef||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Payment Term</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.terms||'30 Days'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">PIC</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.pic||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Contact No</td><td style="padding:2px 4px 2px 8px">:</td><td style="padding:2px 0">${FORM.picTel||'—'}</td></tr>
         </tbody></table>
       </div>
 

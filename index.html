@@ -780,13 +780,37 @@ function fullPrefix(pfxKey) {
   const base = CO.prefix[pfxKey] || 'DOC';
   return `${base}-${getYYMM()}`;
 }
+// Invoice and DO share ONE running number (same digits, different prefix)
+function ctrKey(k){ return k==='do'?'invoice':k; }
+function ctrVal(k){ return (k==='invoice'||k==='do')?Math.max(CO.counter.invoice||0,CO.counter.do||0):(CO.counter[k]||0); }
+function pairedId(otherKey,id){ const m=String(id||'').match(/-(\d{4})-(\d{4})$/); return m?`${CO.prefix[otherKey]||'DOC'}-${m[1]}-${m[2]}`:''; }
+function linkedSrcId(type){
+  if(type==='do'){ if(FORM.srcType==='invoice'&&FORM.srcId) return FORM.srcId; const r=FORM.invRef; if(r&&DB.invoices.some(x=>x.id===r)) return r; }
+  if(type==='invoice'){ const r=FORM.doRef; if(r&&DB.dos.some(x=>x.id===r)) return r; }
+  return '';
+}
+function nextDocId(type){
+  if(type==='do'||type==='invoice'){
+    const lk=linkedSrcId(type);
+    if(lk){ const cand=pairedId(type,lk); if(cand && !(type==='do'?DB.dos:DB.invoices).some(x=>x.id===cand)) return {id:cand,reuse:true}; }
+    let n=ctrVal(type)+1;
+    while(DB.invoices.some(x=>x.id===`${CO.prefix.invoice||'DOC'}-${getYYMM()}-${String(n).padStart(4,'0')}`)||DB.dos.some(x=>x.id===`${CO.prefix.do||'DOC'}-${getYYMM()}-${String(n).padStart(4,'0')}`)) n++;
+    return {id:`${fullPrefix(type)}-${String(n).padStart(4,'0')}`,reuse:false,n};
+  }
+  const n=(CO.counter[type]||0)+1;
+  return {id:`${fullPrefix(type)}-${String(n).padStart(4,'0')}`,reuse:false,n};
+}
+function linkRef(type){
+  const f=type==='invoice'?'doRef':'invRef'; if(FORM[f]) return FORM[f];
+  return EDIT_ID==='new'?pairedId(type==='invoice'?'do':'invoice',nextDocId(type).id):'';
+}
 // Reset monthly counters if the month has changed since last save
 function checkMonthRollover() {
   const yymm = getYYMM();
   if (CO.counterMonth !== yymm) {
     CO.counter.quotation = 0;
     CO.counter.invoice   = 0;
-    CO.counter.do        = 0;
+    CO.counter.do        = 0; // invoice & DO share one number
     CO.counter.po        = 0;
     CO.counter.clientPO  = 0;
     CO.counter.creditNote= 0;
@@ -1618,12 +1642,26 @@ function fromCPO(cpoId){
   FORM={clientId:cpo.clientId,date:today(),ref:cpo.ref,terms:cl.terms||'30 days',currency:CO.currency,notes:'',attn:cl.contact||'',valid:addDays(today(),30),due:addDays(today(),30),docGstOn:undefined,docGstRate:undefined};
   nav('quotation'); setTimeout(()=>{DOC_TYPE='quotation';EDIT_ID='new';render();},10);
 }
+function cpoCarry(cpo,cl,cpoId){
+  return {
+    clientId:cpo.clientId, date:today(),
+    ref:cpo.ref||cpoId, terms:cpo.terms||cl.terms||'30 days',
+    currency:cpo.currency||CO.currency, notes:cpo.notes||'', attn:cpo.attn||cl.contact||'',
+    valid:addDays(today(),30), due:addDays(today(),30),
+    docGstOn:cpo.docGstOn, docGstRate:cpo.docGstRate,
+    billingAddr:cpo.billingAddr||'', deliveryAddr:cpo.deliveryAddr||'', deliveryAttn:cpo.deliveryAttn||'',
+    transport:cpo.transport||'', ourRef:cpo.ourRef||'', poRef:cpo.poRef||cpo.ref||'',
+    pic:cpo.pic||'', picTel:cpo.picTel||'', srcQtId:cpo.srcQtId||'',
+    bankId:cpo.bankId||'', validityText:cpo.validityText, deliveryTerm:cpo.deliveryTerm, delivery:cpo.delivery||'',
+    srcType:'client-po', srcId:cpoId,
+  };
+}
 function fromCPOInv(cpoId){
   const cpo=DB.clientPOs.find(d=>d.id===cpoId); if(!cpo) return;
   DOC_TYPE='invoice'; EDIT_ID='new'; DOC_TAB='edit';
   LINE_ITEMS=cpo.lines&&cpo.lines.length?cpo.lines.map(l=>({...l})):[{desc:cpo.items,qty:1,unit:'lot',unitPrice:cpo.amount}];
   const cl=DB.clients.find(x=>x.id===cpo.clientId)||{};
-  FORM={clientId:cpo.clientId,date:today(),ref:cpo.ref,terms:cpo.terms||cl.terms||'30 days',currency:cpo.currency||CO.currency,notes:cpo.notes||'',attn:cpo.attn||cl.contact||'',valid:addDays(today(),30),due:addDays(today(),30),docGstOn:undefined,docGstRate:undefined,srcQtId:cpo.srcQtId||'',pic:cpo.pic||'',picTel:cpo.picTel||''};
+  FORM=Object.assign(cpoCarry(cpo,cl,cpoId),{doRef:cpo.linkedDoId||'', invRef:''});
   cpo.status='invoiced';
   saveDB();
   nav('invoice'); setTimeout(()=>{DOC_TYPE='invoice';EDIT_ID='new';render();},10);
@@ -1633,17 +1671,7 @@ function fromCPOtoDO(cpoId){
   DOC_TYPE='do'; EDIT_ID='new'; DOC_TAB='edit';
   const cl=DB.clients.find(x=>x.id===cpo.clientId)||{};
   LINE_ITEMS=cpo.lines&&cpo.lines.length?cpo.lines.map(l=>({...l})):[{desc:cpo.items||('As per '+cpoId),qty:1,unit:'lot',unitPrice:0}];
-  FORM={
-    clientId:cpo.clientId, date:today(),
-    ref:cpo.ref||cpoId, terms:cpo.terms||cl.terms||'30 days',
-    currency:cpo.currency||CO.currency, notes:cpo.notes||'', attn:cpo.attn||cl.contact||'',
-    valid:addDays(today(),30), due:addDays(today(),30),
-    docGstOn:undefined, docGstRate:undefined,
-    billingAddr:'', deliveryAddr:'', deliveryAttn:'',
-    transport:'', ourRef:'', doRef:'', invRef:'', poRef:cpo.ref||'',
-    srcType:'client-po', srcId:cpoId,
-    srcQtId:cpo.srcQtId||'', pic:cpo.pic||'', picTel:cpo.picTel||'',
-  };
+  FORM=Object.assign(cpoCarry(cpo,cl,cpoId),{doRef:'', invRef:cpo.linkedInvId||''});
   nav('do'); setTimeout(()=>{DOC_TYPE='do';EDIT_ID='new';render();},10);
 }
 function fromClient(cid){
@@ -1743,7 +1771,7 @@ function renderDocForm(){
       <div>
         <div style="font-size:10px;font-weight:700;color:var(--accent-tx);text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px">Document No.</div>
         <div style="font-size:16px;font-weight:700;color:var(--navy);font-family:'SF Mono',Monaco,Consolas,monospace;letter-spacing:.5px">
-          ${EDIT_ID==='new' ? (()=>{ const _pk={quotation:'quotation',invoice:'invoice',po:'po',do:'do','client-po':'clientPO'}[DOC_TYPE]||DOC_TYPE; return `${fullPrefix(_pk)}-${String((CO.counter[_pk]||0)+1).padStart(4,'0')}`; })() : EDIT_ID}
+          ${EDIT_ID==='new' ? (()=>{ const _pk={quotation:'quotation',invoice:'invoice',po:'po',do:'do','client-po':'clientPO'}[DOC_TYPE]||DOC_TYPE; return nextDocId(_pk).id; })() : EDIT_ID}
         </div>
       </div>
       <div style="font-size:11px;color:var(--muted);text-align:right">
@@ -1786,7 +1814,8 @@ function renderDocForm(){
     </div>
     <div class="frow c2">${bankSelectHtml()}</div>`:''}
     ${(DOC_TYPE==='client-po'||DOC_TYPE==='invoice'||DOC_TYPE==='do')?picBlockHtml():''}
-    ${(DOC_TYPE==='invoice'||DOC_TYPE==='do')?`
+    ${(DOC_TYPE==='invoice'||DOC_TYPE==='do'||DOC_TYPE==='client-po')?`
+    <!-- SO_ADDR_DONE -->
     <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:12px">
       <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Address &amp; reference details</div>
       <div class="frow">
@@ -1811,16 +1840,16 @@ function renderDocForm(){
         <div class="fgrp"><label>Our reference</label>
           <input id="f-ourref" value="${FORM.ourRef||''}" oninput="FORM.ourRef=this.value" placeholder="Internal ref no."/>
         </div>
-        ${DOC_TYPE==='invoice'?`<div class="fgrp"><label>Delivery order no. (linked DO)</label>
-          <input id="f-doref" value="${FORM.doRef||''}" oninput="FORM.doRef=this.value" placeholder="e.g. MS-DO-2608-0001"/>
+        ${DOC_TYPE==='client-po'?'':DOC_TYPE==='invoice'?`<div class="fgrp"><label>Delivery order no. (linked DO)</label>
+          <input id="f-doref" value="${linkRef('invoice')}" oninput="FORM.doRef=this.value" placeholder="e.g. MS-DO-2608-0001"/>
         </div>`:`<div class="fgrp"><label>Invoice no. (linked invoice)</label>
-          <input id="f-invref" value="${FORM.invRef||''}" oninput="FORM.invRef=this.value" placeholder="e.g. MS-IV-2608-0001"/>
+          <input id="f-invref" value="${linkRef('do')}" oninput="FORM.invRef=this.value" placeholder="e.g. MS-IV-2608-0001"/>
         </div>`}
       </div>
       <div class="frow c2">
-        <div class="fgrp"><label>Client PO no.</label>
+        ${DOC_TYPE==='client-po'?'':`<div class="fgrp"><label>Client PO no.</label>
           <input id="f-poref" value="${FORM.poRef||FORM.ref||''}" oninput="FORM.poRef=this.value" placeholder="Client purchase order no."/>
-        </div>
+        </div>`}
         ${DOC_TYPE==='invoice'?`<div class="fgrp"><label>Bank account (for payment)</label>
           <select id="f-bankid" onchange="FORM.bankId=this.value;render()">
             <option value="">Auto (match invoice currency)</option>
@@ -2084,7 +2113,7 @@ function saveDoc(){
       lines:LINE_ITEMS.map(l=>({...l})),amount:Math.round(tot*100)/100,
       docGstOn:FORM.docGstOn,docGstRate:FORM.docGstRate};
     if(isC) rec.clientId=FORM.clientId; else rec.supplierId=FORM.supplierId;
-    if(isNew) DB[key].push(rec);
+  if(isNew) DB[key].push(rec);
     else { const idx=DB[key].findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB[key][idx]=rec; }
     saveDB(); pills(); DOC_TYPE=null; toast(`${isCN?'Credit':'Debit'} note saved`); render(); return;
   }
@@ -2158,8 +2187,12 @@ function saveDoc(){
   const isNew=EDIT_ID==='new';
   const pfxMap={quotation:'quotation',invoice:'invoice',po:'po',do:'do','client-po':'clientPO'};
   const pfxKey=pfxMap[DOC_TYPE]||DOC_TYPE;
-  if(isNew){ checkMonthRollover(); CO.counter[pfxKey]=(CO.counter[pfxKey]||0)+1; saveCO(); }
-  const docId=isNew?`${fullPrefix(pfxKey)}-${String(CO.counter[pfxKey]).padStart(4,'0')}`:EDIT_ID;
+  let docId=EDIT_ID;
+  if(isNew){
+    checkMonthRollover();
+    const nd=nextDocId(pfxKey); docId=nd.id;
+    if(!nd.reuse){ CO.counter[pfxKey]=nd.n; if(pfxKey==='invoice'||pfxKey==='do'){CO.counter.invoice=nd.n;CO.counter.do=nd.n;} saveCO(); }
+  }
   const rec={id:docId,date:dateV,ref:FORM.ref,currency:cur,terms:termsV,notes:notesV,attn:FORM.attn,lines:LINE_ITEMS.map(l=>({...l})),amount:Math.round(tot*100)/100,
     docGstOn:FORM.docGstOn, docGstRate:FORM.docGstRate,
     // Quotation-specific extra fields
@@ -2210,6 +2243,9 @@ function saveDoc(){
     if(isNew && FORM.srcQtId) rec.srcQtId=FORM.srcQtId;
   }
   if(DOC_TYPE==='client-po'||DOC_TYPE==='invoice'||DOC_TYPE==='do'){ const qe=document.getElementById('f-srcqt'); rec.srcQtId=qe?qe.value.trim():(FORM.srcQtId||''); }
+  if(isNew){ if(DOC_TYPE==='invoice'&&!rec.doRef) rec.doRef=pairedId('do',docId); if(DOC_TYPE==='do'&&!rec.invRef) rec.invRef=pairedId('invoice',docId); }
+  if(isNew && DOC_TYPE==='invoice' && FORM.srcType==='client-po' && FORM.srcId){ const so=DB.clientPOs.find(x=>x.id===FORM.srcId); if(so) so.linkedInvId=docId; }
+  if(isNew && DOC_TYPE==='do' && FORM.srcType==='client-po' && FORM.srcId){ const so=DB.clientPOs.find(x=>x.id===FORM.srcId); if(so) so.linkedDoId=docId; }
   if(isNew) DB[key].push(rec);
   else { const idx=DB[key].findIndex(x=>x.id===EDIT_ID); if(idx>=0)DB[key][idx]=rec; }
   saveDB(); DOC_TYPE=null; toast('Document saved'); render();
@@ -2385,10 +2421,25 @@ function renderPreview(label,cur,sub,gst,tot,party){
             <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Contact No :</td><td style="padding:2px 0;padding-left:10px">${FORM.picTel||'—'}</td></tr>
             <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">PO No :</td><td style="padding:2px 0;padding-left:10px">${FORM.ref||'—'}</td></tr>
             <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Quotation No :</td><td style="padding:2px 0;padding-left:10px">${FORM.srcQtId||'—'}</td></tr>
+            ${FORM.ourRef?`<tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Our Ref :</td><td style="padding:2px 0;padding-left:10px">${FORM.ourRef}</td></tr>`:''}
             <tr><td style="color:#555;padding:2px 0;text-align:right;white-space:nowrap">Page No :</td><td style="padding:2px 0;padding-left:10px">1/1</td></tr>
           </table>
         </div>
       </div>
+
+      <!-- ②b BILLING / DELIVERY ADDRESS -->
+      ${(FORM.billingAddr||FORM.deliveryAddr||FORM.deliveryAttn)?`<div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #ddd">
+        <div style="padding:12px 24px;border-right:1px solid #ddd;font-size:12px">
+          <div style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">Billing Address</div>
+          <div style="font-weight:700">${party?party.name:''}</div>
+          <div style="white-space:pre-line;color:#333">${FORM.billingAddr||(party?party.addr||'':'')}</div>
+        </div>
+        <div style="padding:12px 24px;font-size:12px">
+          <div style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px">Delivery Address</div>
+          <div style="white-space:pre-line;color:#333">${FORM.deliveryAddr||''}</div>
+          ${FORM.deliveryAttn?`<div style="margin-top:4px">Attention: <strong>${FORM.deliveryAttn}</strong></div>`:''}
+        </div>
+      </div>`:''}
 
       <!-- ③ LINE ITEMS TABLE -->
       <div style="padding:0 24px">
@@ -2412,7 +2463,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
             </tr>`).join('')}
             <tr>
               <td style="border:1px solid #ddd"></td>
-              <td style="border:1px solid #ddd;padding:6px 8px;color:#555;font-size:11px">${FORM.notes||''}</td>
+              <td style="border:1px solid #ddd;padding:6px 8px;color:#555;font-size:11px">${FORM.transport?`Transport : ${FORM.transport}<br>`:''}${FORM.notes||''}</td>
               <td style="border:1px solid #ddd;padding:6px 8px;text-align:right;font-weight:600;color:#1a1a1a;white-space:nowrap">Sub-Total (${cur})</td>
               <td style="border:1px solid #ddd"></td>
               <td style="border:1px solid #ddd;padding:6px 8px;text-align:center;font-weight:600">${sub.toLocaleString('en-SG',{minimumFractionDigits:2})}</td>
@@ -2469,7 +2520,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
       <div style="background:#f7f8fa;border-bottom:1px solid #ddd;padding:10px 24px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:2px 24px">
         <table style="border-collapse:collapse;width:100%"><tbody>
           <tr><td style="color:#555;padding:2px 0;width:110px;white-space:nowrap">Invoice No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0;font-weight:700">${num}</td></tr>
-          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Delivery Order No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.doRef||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Delivery Order No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${linkRef('invoice')||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Our Reference</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.ourRef||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Quotation No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.srcQtId||'—'}</td></tr>
         </tbody></table>
@@ -2586,7 +2637,7 @@ function renderPreview(label,cur,sub,gst,tot,party){
       <div style="background:#f7f8fa;border-bottom:1px solid #ddd;padding:10px 24px;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:2px 24px">
         <table style="border-collapse:collapse;width:100%"><tbody>
           <tr><td style="color:#555;padding:2px 0;width:110px;white-space:nowrap">Delivery Order No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0;font-weight:700">${num}</td></tr>
-          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Invoice No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.invRef||FORM.ref||'—'}</td></tr>
+          <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Invoice No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${linkRef('do')||FORM.ref||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Our Reference</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.ourRef||'—'}</td></tr>
           <tr><td style="color:#555;padding:2px 0;white-space:nowrap">Quotation No</td><td style="padding:2px 4px 2px 0">:</td><td style="padding:2px 0">${FORM.srcQtId||'—'}</td></tr>
         </tbody></table>
@@ -2846,7 +2897,7 @@ function printDoc(mode='print'){
     @media print{body{padding:0;max-width:100%}@page{margin:12mm}}
   `;
   const pfxKey={quotation:'quotation',invoice:'invoice',po:'po',do:'do','client-po':'clientPO'}[DOC_TYPE]||DOC_TYPE;
-  const docNum=EDIT_ID==='new'?`${fullPrefix(pfxKey)}-${String((CO.counter[pfxKey]||0)+1).padStart(4,'0')}`:EDIT_ID;
+  const docNum=EDIT_ID==='new'?nextDocId(pfxKey).id:EDIT_ID;
   const html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+docNum+'</title><style>'+css+'</style></head><body>'+area.innerHTML+'</body></html>';
 
   if(mode==='print'){
@@ -3703,8 +3754,8 @@ function renderSettingsPanel(){
         Full format: <strong>${CO.prefix.quotation}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.invoice}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.do}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.po}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.clientPO}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.creditNote}-${getYYMM()}-XXXX</strong> &nbsp;·&nbsp; <strong>${CO.prefix.debitNote}-${getYYMM()}-XXXX</strong>
       </div>
       <div style="background:var(--card2);border:1px solid var(--border);border-radius:var(--radius);padding:10px 14px;font-size:12px;color:var(--muted)">
-        Next: <strong>${fullPrefix('quotation')}-${String(CO.counter.quotation+1).padStart(4,'0')}</strong> &nbsp;|&nbsp; <strong>${fullPrefix('invoice')}-${String(CO.counter.invoice+1).padStart(4,'0')}</strong>
-        &nbsp;|&nbsp; <strong>${fullPrefix('do')}-${String(CO.counter.do+1).padStart(4,'0')}</strong>
+        Next: <strong>${fullPrefix('quotation')}-${String(CO.counter.quotation+1).padStart(4,'0')}</strong> &nbsp;|&nbsp; <strong>${fullPrefix('invoice')}-${String(ctrVal('invoice')+1).padStart(4,'0')}</strong>
+        &nbsp;|&nbsp; <strong>${fullPrefix('do')}-${String(ctrVal('do')+1).padStart(4,'0')}</strong>
         &nbsp;|&nbsp; <strong>${fullPrefix('creditNote')}-${String(CO.counter.creditNote+1).padStart(4,'0')}</strong>
         &nbsp;|&nbsp; <strong>${fullPrefix('debitNote')}-${String(CO.counter.debitNote+1).padStart(4,'0')}</strong>
         <div style="font-size:11px;color:var(--muted);margin-top:4px">YYMM code auto-updates each month (current: <strong>${getYYMM()}</strong> = ${new Date().toLocaleString('en-SG',{month:'long',year:'numeric'})}). Counters reset to 0001 on the 1st of each month.</div>
@@ -3721,7 +3772,7 @@ function renderSettingsPanel(){
           <tbody>
             ${[
               {label:'Quotation',        key:'quotation',  pfx:fullPrefix('quotation')},
-              {label:'Sales Invoice',    key:'invoice',    pfx:fullPrefix('invoice')},
+              {label:'Sales Invoice (shares number with DO)',    key:'invoice',    pfx:fullPrefix('invoice')},
               {label:'Sales DO',         key:'do',         pfx:fullPrefix('do')},
               {label:'Sales Order',      key:'clientPO',   pfx:fullPrefix('clientPO')},
               {label:'Purchase Order',   key:'po',         pfx:fullPrefix('po')},
@@ -3729,9 +3780,9 @@ function renderSettingsPanel(){
               {label:'Debit Note',       key:'debitNote',  pfx:fullPrefix('debitNote')},
             ].map(r=>`<tr>
               <td style="font-weight:600">${r.label}</td>
-              <td style="font-family:monospace;color:var(--muted)">${CO.counter[r.key]||0}</td>
-              <td style="font-family:monospace;color:var(--accent-tx)">${r.pfx}-${String((CO.counter[r.key]||0)+1).padStart(4,'0')}</td>
-              <td><input type="number" id="ctr-${r.key}" value="${CO.counter[r.key]||0}" min="0" step="1"
+              <td style="font-family:monospace;color:var(--muted)">${ctrVal(r.key)}</td>
+              <td style="font-family:monospace;color:var(--accent-tx)">${r.pfx}-${String(ctrVal(r.key)+1).padStart(4,'0')}</td>
+              <td><input type="number" id="ctr-${r.key}" value="${ctrVal(r.key)}" min="0" step="1"
                 style="width:90px;padding:5px 8px;border:1px solid var(--border-str);border-radius:6px;background:var(--input);color:var(--text);font-size:13px;font-family:inherit;text-align:right"/></td>
               <td><button class="btn btn-sm btn-danger" onclick="resetCounter('${r.key}')">Reset</button></td>
             </tr>`).join('')}
@@ -3934,7 +3985,7 @@ function resetCounter(key){
   if(!el) return;
   const val=parseInt(el.value)||0;
   if(!confirm(`Reset ${key} counter to ${val}?\nNext document will be numbered ${String(val+1).padStart(4,'0')}.`)) return;
-  CO.counter[key]=val;
+  CO.counter[key]=val; if(key==='invoice'||key==='do'){CO.counter.invoice=val;CO.counter.do=val;}
   saveCO();
   toast(`Counter reset — next number: ${String(val+1).padStart(4,'0')}`);
   render();

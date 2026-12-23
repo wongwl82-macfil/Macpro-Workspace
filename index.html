@@ -776,6 +776,32 @@ function getYYMM() {
 }
 // Build the full prefix for a given doc type, e.g. "Q-2608", "MS-IV-2608"
 // All document types use YYMM prefix (e.g. PO-2608-0001)
+// Unique record ids (a deleted record used to make the next new id repeat an existing one)
+function newRecId(arr,pf){
+  const mx=(arr||[]).reduce((m,r)=>{const n=parseInt(String(r.id||'').replace(/\D/g,''),10);return isNaN(n)?m:Math.max(m,n);},0);
+  let n=mx+1, id; do{ id=pf+String(n).padStart(3,'0'); n++; }while((arr||[]).some(r=>r.id===id));
+  return id;
+}
+// Repair clients / suppliers / products that share the same id
+function dedupeIds(){
+  let fixed=0;
+  const docKeys=['quotations','invoices','dos','pos','clientPOs','creditNotes','debitNotes'];
+  [['clients','C'],['suppliers','S'],['products','P']].forEach(([k,pf])=>{
+    const arr=DB[k]; if(!Array.isArray(arr)) return;
+    const seen=new Set();
+    arr.forEach(r=>{
+      if(!seen.has(r.id)){ seen.add(r.id); return; }
+      const old=r.id, nid=newRecId(arr,pf); r.id=nid; seen.add(nid); fixed++;
+      // move documents that clearly belong to this record (same attention person)
+      if(k==='clients'||k==='suppliers'){
+        const fld=k==='clients'?'clientId':'supplierId';
+        docKeys.forEach(dk=>(DB[dk]||[]).forEach(d=>{ if(d[fld]===old && d.attn && r.contact && d.attn===r.contact) d[fld]=nid; }));
+      }
+    });
+  });
+  if(fixed){ saveDB(); try{toast(fixed+' duplicate record ID(s) repaired');}catch(e){} }
+  return fixed;
+}
 function fullPrefix(pfxKey) {
   const base = CO.prefix[pfxKey] || 'DOC';
   return `${base}-${getYYMM()}`;
@@ -871,6 +897,7 @@ function render(){
 }
 window.addEventListener('resize',()=>growAll());
 function _render0(){
+  try{ dedupeIds(); }catch(e){}
   const C=document.getElementById('content');
   const TA=document.getElementById('tb-acts');
   TA.innerHTML='';
@@ -1170,7 +1197,7 @@ function saveProduct(id){
   const name=document.getElementById('p-name').value.trim();
   if(!code||!name){ toast('Code and name are required',false); return; }
   const rec={
-    id:isNew?'P'+String(DB.products.length+1).padStart(3,'0'):id,
+    id:isNew?newRecId(DB.products,'P'):id,
     code, name,
     category:document.getElementById('p-cat').value.trim(),
     unit:document.getElementById('p-unit').value,
@@ -1190,7 +1217,7 @@ function saveContact(type,id){
   const name=document.getElementById('m-name').value.trim();
   if(!name){ toast('Company name is required',false); return; }
   const rec={
-    id:isNew?(isC?'C':'S')+String(list.length+1).padStart(3,'0'):id,
+    id:isNew?newRecId(list,isC?'C':'S'):id,
     name, contact:document.getElementById('m-contact').value,
     email:document.getElementById('m-email').value, tel:document.getElementById('m-tel').value,
     addr:document.getElementById('m-addr').value, country:document.getElementById('m-country').value,

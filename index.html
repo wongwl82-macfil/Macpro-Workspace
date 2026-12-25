@@ -291,6 +291,9 @@ input[type=number]{-moz-appearance:textfield}
   .stat-val{font-size:18px}
 }
 .info-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;background:var(--warning-bg);color:var(--warning-tx);padding:4px 10px;border-radius:6px;margin-bottom:10px}
+th.col-client,td.col-client{min-width:300px;width:30%}
+.tbl-wrap table td,.tbl-wrap table th{white-space:nowrap}
+.tbl-wrap table td.col-client{white-space:normal}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -957,11 +960,11 @@ function renderDash(){
   </div>
   <div class="sec-hdr"><h3>Quotations</h3><button class="alink" onclick="nav('quotation')">View all →</button></div>
   <div class="tbl-wrap"><table class="dash-tbl">
-    <thead><tr><th>QT No.</th><th>Client Ref</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+    <thead><tr><th>QT No.</th><th>Client Ref</th><th class="col-client">Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>${DB.quotations.map(d=>`<tr>
       <td class="mono">${d.id}</td>
       <td class="mono">${d.ref||'—'}</td>
-      <td>${cName(d.clientId)}</td><td>${d.date}</td>
+      <td class="col-client">${cName(d.clientId)}</td><td>${d.date}</td>
       <td>${fmt(d.amount,d.currency)}</td><td><span class="badge b-${d.status}">${d.status}</span></td>
       <td class="dash-acts">
         <button class="alink" onclick="openDocForm('quotation','${d.id}')">Edit</button>
@@ -974,11 +977,11 @@ function renderDash(){
   </table></div>
   <div class="sec-hdr"><h3>Sales Orders</h3><button class="alink" onclick="nav('client-po')">View all →</button></div>
   <div class="tbl-wrap"><table class="dash-tbl">
-    <thead><tr><th>SO No.</th><th>Client PO</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+    <thead><tr><th>SO No.</th><th>Client PO</th><th class="col-client">Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>${DB.clientPOs.map(d=>`<tr>
       <td class="mono">${d.id}</td>
       <td class="mono">${d.poRef||d.ref||'—'}</td>
-      <td>${cName(d.clientId)}</td><td>${d.date}</td>
+      <td class="col-client">${cName(d.clientId)}</td><td>${d.date}</td>
       <td>${fmt(d.amount,d.currency)}</td>
       <td><span class="badge b-${d.status||'outstanding'}">${d.status||'outstanding'}</span></td>
       <td class="dash-acts">
@@ -991,11 +994,11 @@ function renderDash(){
   </table></div>
   <div class="sec-hdr"><h3>Invoices</h3><button class="alink" onclick="nav('invoice')">View all →</button></div>
   <div class="tbl-wrap"><table class="dash-tbl dash-tbl-do">
-    <thead><tr><th>Invoice No.</th><th>Client PO</th><th>Client</th><th>Due Date</th><th>Amount</th><th>Status</th><th>DO No.</th><th>Action</th></tr></thead>
+    <thead><tr><th>Invoice No.</th><th>Client PO</th><th class="col-client">Client</th><th>Due Date</th><th>Amount</th><th>Status</th><th>DO No.</th><th>Action</th></tr></thead>
     <tbody>${DB.invoices.map(d=>`<tr>
       <td class="mono">${d.id}</td>
       <td class="mono">${d.poRef||d.ref||'—'}</td>
-      <td>${cName(d.clientId)}</td><td>${d.due}</td>
+      <td class="col-client">${cName(d.clientId)}</td><td>${d.due}</td>
       <td>${fmt(d.amount,d.currency)}</td><td><span class="badge b-${d.status}">${d.status}</span></td>
       <td class="mono">${d.linkedDoId||'—'}</td>
       <td class="dash-acts">
@@ -1250,12 +1253,12 @@ function renderCPO(){
     <span style="font-weight:700;font-size:15px">${fmt(outstanding)}</span>
   </div>`:''}
   <div class="tbl-wrap"><table>
-    <thead><tr><th>SO No.</th><th>Quotation No.</th><th>Client PO</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>SO No.</th><th>Quotation No.</th><th>Client PO</th><th class="col-client">Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>${DB.clientPOs.map(d=>`<tr>
       <td class="mono">${d.id}</td>
       <td class="mono">${d.srcQtId||'—'}</td>
       <td class="mono">${d.poRef||d.ref||'—'}</td>
-      <td>${cName(d.clientId)}</td><td>${d.date}</td><td>${fmt(d.amount,d.currency)}</td>
+      <td class="col-client">${cName(d.clientId)}</td><td>${d.date}</td><td>${fmt(d.amount,d.currency)}</td>
       <td><span class="badge b-${d.status||'outstanding'}">${d.status||'outstanding'}</span></td>
       <td style="white-space:nowrap;display:flex;gap:8px;align-items:center">
         <button class="alink" onclick="openDocForm('client-po','${d.id}')">Edit</button>
@@ -1283,10 +1286,10 @@ function renderDocList(){
   const isQT = PAGE==='quotation';
   const isInv= PAGE==='invoice';
   return `<div class="tbl-wrap"><table>
-    <thead><tr>${m.cols.map(c=>`<th>${c}</th>`).join('')}<th></th></tr></thead>
+    <thead><tr>${m.cols.map(c=>`<th class="${(c==='Client'||c==='Supplier')?'col-client':''}">${c}</th>`).join('')}<th></th></tr></thead>
     <tbody>${m.rows.map(d=>`<tr>${m.flds.map(f=>{
-      if(f==='clientId')  return `<td>${cName(d[f])}</td>`;
-      if(f==='supplierId')return `<td>${sName(d[f])}</td>`;
+      if(f==='clientId')  return `<td class="col-client">${cName(d[f])}</td>`;
+      if(f==='supplierId')return `<td class="col-client">${sName(d[f])}</td>`;
       if(f==='status')    return `<td><span class="badge b-${d[f]}">${d[f]}</span></td>`;
       if(f==='amount')    return `<td>${fmt(d[f],d.currency)}</td>`;
       if(f==='id')        return `<td class="mono">${d[f]}</td>`;
@@ -1424,7 +1427,7 @@ function renderProjectPnL(){
     <div class="tbl-wrap"><table><thead><tr><th>Purchase inv.</th><th>Supplier</th><th>Date</th><th style="text-align:right">Amount (ex-GST, ${b})</th><th></th></tr></thead><tbody>
     ${d.unlinked.map(s=>`<tr><td class="mono">${s.id}</td><td>${sName(s.supplierId)}</td><td>${s.date||'—'}</td><td style="text-align:right">${n(s.costBase)}</td><td><button class="alink" onclick="openDocForm('sup-invoice','${s.id}')">Edit &amp; link</button></td></tr>`).join('')}
     </tbody></table></div>`:'';
-  return filters+stats+`<div class="tbl-wrap"><table><thead><tr><th></th><th>Date</th><th>Client</th><th>Client invoice</th>
+  return filters+stats+`<div class="tbl-wrap"><table><thead><tr><th></th><th>Date</th><th class="col-client">Client</th><th>Client invoice</th>
     <th style="text-align:right">Revenue (${b})</th><th style="text-align:right">Cost (${b})</th><th style="text-align:right">Profit (${b})</th><th style="text-align:right">Margin</th><th>Status</th></tr></thead>
     <tbody>${rows}<tr style="background:var(--card2);font-weight:700"><td></td><td colspan="3" style="text-align:right">Total</td>
       <td style="text-align:right">${n(d.totRev)}</td><td style="text-align:right">${n(d.totCost)}</td><td style="text-align:right;color:${col(d.totProfit)}">${n(d.totProfit)}</td><td style="text-align:right;color:${col(d.totProfit)}">${d.totMargin.toFixed(1)}%</td><td></td></tr></tbody></table></div>`

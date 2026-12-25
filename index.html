@@ -974,10 +974,10 @@ function renderDash(){
   </table></div>
   <div class="sec-hdr"><h3>Sales Orders</h3><button class="alink" onclick="nav('client-po')">View all →</button></div>
   <div class="tbl-wrap"><table class="dash-tbl">
-    <thead><tr><th>SO No.</th><th>Client Ref</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+    <thead><tr><th>SO No.</th><th>Client PO</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>${DB.clientPOs.map(d=>`<tr>
       <td class="mono">${d.id}</td>
-      <td class="mono">${d.ref||'—'}</td>
+      <td class="mono">${d.poRef||d.ref||'—'}</td>
       <td>${cName(d.clientId)}</td><td>${d.date}</td>
       <td>${fmt(d.amount,d.currency)}</td>
       <td><span class="badge b-${d.status||'outstanding'}">${d.status||'outstanding'}</span></td>
@@ -991,10 +991,10 @@ function renderDash(){
   </table></div>
   <div class="sec-hdr"><h3>Invoices</h3><button class="alink" onclick="nav('invoice')">View all →</button></div>
   <div class="tbl-wrap"><table class="dash-tbl dash-tbl-do">
-    <thead><tr><th>Invoice No.</th><th>Client Ref</th><th>Client</th><th>Due Date</th><th>Amount</th><th>Status</th><th>DO No.</th><th>Action</th></tr></thead>
+    <thead><tr><th>Invoice No.</th><th>Client PO</th><th>Client</th><th>Due Date</th><th>Amount</th><th>Status</th><th>DO No.</th><th>Action</th></tr></thead>
     <tbody>${DB.invoices.map(d=>`<tr>
       <td class="mono">${d.id}</td>
-      <td class="mono">${d.ref||'—'}</td>
+      <td class="mono">${d.poRef||d.ref||'—'}</td>
       <td>${cName(d.clientId)}</td><td>${d.due}</td>
       <td>${fmt(d.amount,d.currency)}</td><td><span class="badge b-${d.status}">${d.status}</span></td>
       <td class="mono">${d.linkedDoId||'—'}</td>
@@ -1250,10 +1250,11 @@ function renderCPO(){
     <span style="font-weight:700;font-size:15px">${fmt(outstanding)}</span>
   </div>`:''}
   <div class="tbl-wrap"><table>
-    <thead><tr><th>SO No.</th><th>Quotation No.</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+    <thead><tr><th>SO No.</th><th>Quotation No.</th><th>Client PO</th><th>Client</th><th>Date</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>${DB.clientPOs.map(d=>`<tr>
       <td class="mono">${d.id}</td>
       <td class="mono">${d.srcQtId||'—'}</td>
+      <td class="mono">${d.poRef||d.ref||'—'}</td>
       <td>${cName(d.clientId)}</td><td>${d.date}</td><td>${fmt(d.amount,d.currency)}</td>
       <td><span class="badge b-${d.status||'outstanding'}">${d.status||'outstanding'}</span></td>
       <td style="white-space:nowrap;display:flex;gap:8px;align-items:center">
@@ -1273,8 +1274,8 @@ function renderCPO(){
 function renderDocList(){
   const cfgs={
     quotation:{cols:['Ref','Client','Date','Valid until','Amount','Status'],rows:DB.quotations,flds:['id','clientId','date','valid','amount','status']},
-    invoice:  {cols:['Invoice No.','Client','Date','Due date','Amount','Status','Payment'],   rows:DB.invoices,  flds:['id','clientId','date','due','amount','status','_pay']},
-    do:       {cols:['DO Ref','Client','Date','Invoice Ref','Items','Status'],rows:DB.dos,     flds:['id','clientId','date','inv','items','status']},
+    invoice:  {cols:['Invoice No.','Client PO','Client','Date','Due date','Amount','Status','Payment'],   rows:DB.invoices,  flds:['id','_cpo','clientId','date','due','amount','status','_pay']},
+    do:       {cols:['DO Ref','Client PO','Client','Date','Invoice Ref','Items','Status'],rows:DB.dos,     flds:['id','_cpo','clientId','date','inv','items','status']},
     po:       {cols:['PO Ref','Supplier','Date','Amount','Ref QT','Status'],  rows:DB.pos,     flds:['id','supplierId','date','amount','ref','status']},
   };
   const m=cfgs[PAGE]; if(!m) return '';
@@ -1289,6 +1290,7 @@ function renderDocList(){
       if(f==='status')    return `<td><span class="badge b-${d[f]}">${d[f]}</span></td>`;
       if(f==='amount')    return `<td>${fmt(d[f],d.currency)}</td>`;
       if(f==='id')        return `<td class="mono">${d[f]}</td>`;
+      if(f==='_cpo')      return `<td class="mono">${d.poRef||d.ref||'—'}</td>`;
       if(f==='_pay')      return `<td style="font-size:11px;color:var(--muted)">${d.status==='paid'?`<span style="color:var(--success-tx)">✓ ${d.paidDate||''}</span>${d.paidRef?' · '+d.paidRef:''}${d.paidMethod?' · '+d.paidMethod:''}` : '—'}</td>`;
       return `<td>${d[f]||'—'}</td>`;
     }).join('')}<td style="white-space:nowrap;display:flex;gap:8px;align-items:center">
